@@ -5,7 +5,7 @@ After=systemd-udevd.service systemd-logind.service dbus.service openwave-identit
 Wants=systemd-logind.service loggerd.service
 
 [Service]
-Type=simple
+Type=exec
 User=ocean
 Group=ocean
 PAMName=systemd-user
