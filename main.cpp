@@ -1,4 +1,7 @@
 #include <QGuiApplication>
+#include <QDir>
+#include <QFile>
+#include <QFileInfo>
 #include <QDebug>
 #include <QMouseEvent>
 #include <QQuickWindow>
@@ -68,8 +71,38 @@ protected:
 };
 }
 
+namespace {
+// The QEMU test boots attach a USB absolute tablet. Qt's evdev mouse backend has
+// to be told which event node it is, or it reads the absolute axes as relative
+// motion and the cursor races across the screen. Only boots that ask for it on
+// the kernel command line are affected; an explicit override is left alone.
+void configureQemuTabletPointer()
+{
+    if (qEnvironmentVariableIsSet("QT_QPA_EVDEV_MOUSE_PARAMETERS"))
+        return;
+    QFile commandLine(QStringLiteral("/proc/cmdline"));
+    if (!commandLine.open(QIODevice::ReadOnly)
+        || !(QStringLiteral(" ") + QString::fromLocal8Bit(commandLine.readAll()).trimmed() + QStringLiteral(" "))
+               .contains(QStringLiteral(" OPENWAVE_QEMU_POINTER=1 ")))
+        return;
+    const QStringList events = QDir(QStringLiteral("/sys/class/input")).entryList({QStringLiteral("event[0-9]*")}, QDir::Dirs | QDir::NoDotAndDotDot, QDir::Name);
+    for (const QString &event : events) {
+        QFile name(QStringLiteral("/sys/class/input/%1/device/name").arg(event));
+        if (!name.open(QIODevice::ReadOnly) || !QString::fromLocal8Bit(name.readAll()).contains(QStringLiteral("QEMU USB Tablet")))
+            continue;
+        const QString node = QStringLiteral("/dev/input/") + event;
+        if (!QFileInfo::exists(node))
+            continue;
+        qputenv("QT_QPA_EVDEV_MOUSE_PARAMETERS", (node + QStringLiteral(":abs")).toLocal8Bit());
+        qInfo().noquote() << "Using QEMU absolute pointer at" << node;
+        return;
+    }
+}
+}
+
 int main(int argc, char *argv[])
 {
+    configureQemuTabletPointer();
     DropletInput::selectInputMethod();
     QGuiApplication app(argc, argv);
     DropletInput::restoreEnvironment();

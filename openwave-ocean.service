@@ -1,7 +1,7 @@
 [Unit]
 Description=OceanShell native OpenWave session
-Requires=dbus.socket openwave-identityd.socket user@1000.service appd.service permissiond.service powerd.service
-After=systemd-udevd.service systemd-logind.service dbus.service openwave-identityd.socket user@1000.service loggerd.service appd.service permissiond.service powerd.service
+Requires=dbus.socket openwave-identityd.socket user@1000.service appd.service com.openwave.permissiond.service powerd.service
+After=systemd-udevd.service systemd-logind.service dbus.service openwave-identityd.socket user@1000.service loggerd.service appd.service com.openwave.permissiond.service powerd.service
 Wants=systemd-logind.service loggerd.service
 
 [Service]
