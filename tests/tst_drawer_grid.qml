@@ -229,6 +229,68 @@ Item {
             compare(clicks.count, 0)
             compare(grid.contentX, 0)
         }
+        function test_turned_the_other_way_mirrors_the_dock() {
+            grid.rail = true
+            grid.railFlipped = true
+            grid.railHeight = 768
+            grid.width = 1366
+            grid.height = 752
+            grid.favoriteCount = 5
+            grid.apps = apps(12)
+            grid.revealProgress = 0
+            wait(250)
+            let previous = 0
+            for (let i = 0; i < 5; ++i) {
+                const icon = grid.itemAt(i)
+                const center = icon.mapToItem(grid, icon.width / 2, grid.iconSize / 2)
+                fuzzyCompare(center.x, 1366 - 108.5, 0.6)
+                verify(center.y > previous && center.y < 768)
+                previous = center.y
+            }
+            grid.revealProgress = 1
+            grid.railFlipped = false
+            grid.rail = false
+        }
+
+        function test_turned_screen_keeps_the_dock_on_its_edge() {
+            grid.rail = true
+            grid.railHeight = 768
+            grid.width = 1366
+            grid.height = 752
+            grid.favoriteCount = 5
+            grid.apps = apps(12)
+            grid.revealProgress = 0
+            wait(250)
+            compare(grid.dockSlots, 5)
+            compare(grid.columns, 7)
+            let previous = 768
+            for (let i = 0; i < 5; ++i) {
+                const icon = grid.itemAt(i)
+                const center = icon.mapToItem(grid, icon.width / 2, grid.iconSize / 2)
+                fuzzyCompare(center.x, 108.5, 0.6)
+                verify(center.y < previous && center.y > 0)
+                previous = center.y
+            }
+            compare(grid.itemAt(5).reveal, 0)
+            grid.revealProgress = 1
+            wait(250)
+            verify(grid.gridLeft >= grid.railInset)
+            for (let i = 0; i < 7; ++i) {
+                const icon = grid.itemAt(i)
+                const center = icon.mapToItem(grid, icon.width / 2, grid.iconSize / 2)
+                fuzzyCompare(center.y, grid.topPadding + grid.iconSize / 2, 0.6)
+            }
+            grid.rail = false
+        }
+        function test_lower_rows_trail_the_first_row() {
+            grid.favoriteCount = 0
+            grid.apps = apps(12); wait(30)
+            grid.revealProgress = 0.4
+            verify(grid.rowReveal(0) > grid.rowReveal(1))
+            verify(grid.rowReveal(1) > grid.rowReveal(2))
+            grid.revealProgress = 1
+            compare(grid.rowReveal(3), 1)
+        }
         function test_held_finger_can_move_app() {
             grid.apps = apps(8); wait(30)
             const item = grid.itemAt(0)
@@ -242,16 +304,6 @@ Item {
             touch.release(0, item, 110, 140).commit()
             tryCompare(grid, "appDragActive", false)
             compare(clicks.count, 0)
-        }
-
-        function test_lower_rows_trail_the_first_row() {
-            grid.favoriteCount = 0
-            grid.apps = apps(12); wait(30)
-            grid.revealProgress = 0.4
-            verify(grid.rowReveal(0) > grid.rowReveal(1))
-            verify(grid.rowReveal(1) > grid.rowReveal(2))
-            grid.revealProgress = 1
-            compare(grid.rowReveal(3), 1)
         }
     }
 }

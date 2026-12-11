@@ -29,6 +29,7 @@ Item {
         lightFont: lightFont.name
     }
     SignalSpy { id: lockSpy; target: menu; signalName: "lockRequested" }
+    SignalSpy { id: rotateSpy; target: menu; signalName: "rotateRequested" }
     SignalSpy { id: addSpy; target: menu; signalName: "addAppletsRequested" }
     SignalSpy { id: appliedSpy; target: menu; signalName: "appearanceApplied" }
     SignalSpy { id: failureSpy; target: Applets.System; signalName: "operationFailed" }
@@ -124,6 +125,34 @@ Item {
             tryCompare(menu, "progress", 0)
         }
 
+        function test_pull_down_on_a_screen_turned_either_way() {
+            menu.reduceMotion = false
+            menu.rotated = true
+            menu.width = Qt.binding(() => window.height)
+            menu.height = Qt.binding(() => window.width)
+            menu.x = Qt.binding(() => (window.width - menu.width) / 2)
+            menu.y = Qt.binding(() => (window.height - menu.height) / 2)
+            const handle = findChild(menu, "quickMenuHandle")
+            for (const angle of [90, -90]) {
+                menu.rotation = angle
+                menu.progress = 0
+                wait(50)
+                mousePress(handle, handle.width / 2, handle.height / 2)
+                mouseMove(handle, handle.width / 2, handle.height / 2 + 25, 20)
+                mouseMove(handle, handle.width / 2, handle.height / 2 + 700, 30)
+                verify(menu.progress > 0.25, "progress " + menu.progress + " at " + angle)
+                mouseRelease(handle, handle.width / 2, handle.height / 2 + 700)
+                tryCompare(menu, "progress", 1)
+                menu.dismiss()
+            }
+            menu.rotation = 0
+            menu.rotated = false
+            menu.x = 0
+            menu.y = 0
+            menu.width = Qt.binding(() => window.width)
+            menu.height = Qt.binding(() => window.height)
+        }
+
         function test_fast_release_velocity_settles_directionally() {
             menu.reduceMotion = false
             menu.progress = 0.18
@@ -185,7 +214,7 @@ Item {
 
         function test_lists_the_system_applets_in_registry_order() {
             const ids = Applets.AppletRegistry.panelApplets.map(item => item.id)
-            compare(ids, ["WiFi", "Bluetooth", "MobileData", "FlightMode", "Lock"])
+            compare(ids, ["WiFi", "Bluetooth", "MobileData", "FlightMode", "Rotate", "Lock"])
             for (const id of ids) {
                 tryVerify(() => appletHost(id).applet !== null)
                 compare(appletHost(id).applet.title.length > 0, true)
@@ -214,14 +243,30 @@ Item {
 
         function test_lock_applet_requests_a_trusted_session_lock() {
             tryVerify(() => appletHost("Lock").applet !== null)
+            const pager = findChild(menu, "quickMenuPager")
+            pager.contentX = pager.width
+            tryCompare(appletHost("Lock"), "opacity", 1)
             mouseClick(appletHost("Lock"))
             compare(lockSpy.count, 1)
+            pager.contentX = 0
+        }
+
+        function test_rotate_applet_requests_a_turn_and_shows_its_state() {
+            tryVerify(() => appletHost("Rotate").applet !== null)
+            rotateSpy.clear()
+            tryCompare(appletHost("Rotate"), "opacity", 1)
+            mouseClick(appletHost("Rotate"))
+            compare(rotateSpy.count, 1)
+            compare(appletHost("Rotate").applet.active, false)
+            menu.rotated = true
+            compare(appletHost("Rotate").applet.active, true)
+            menu.rotated = false
         }
 
         function test_add_applets_tile_is_the_last_entry() {
             const tile = findChild(menu, "quickMenuAddApplets")
             verify(tile !== null)
-            compare(tile.slotIndex, 5)
+            compare(tile.slotIndex, 6)
             tryCompare(tile, "opacity", 1)
             const pager = findChild(menu, "quickMenuPager")
             pager.contentX = pager.width
@@ -487,11 +532,14 @@ Item {
             verify(menu.unit > 0, label)
             verify(bottomOf(brightness) <= menu.bottomY + 1, label + ": brightness bottom " + bottomOf(brightness) + " vs " + menu.bottomY)
             verify(bottomOf(volume) <= brightness.mapToItem(menu, 0, 0).y + 1, label + ": sliders overlap")
-            verify(pager.mapToItem(menu, 0, pager.height).y <= volume.mapToItem(menu, 0, 0).y, label + ": pager overlaps volume")
+            if (menu.wide)
+                verify(pager.mapToItem(menu, pager.width, 0).x <= volume.mapToItem(menu, 0, 0).x, label + ": pager overlaps volume")
+            else
+                verify(pager.mapToItem(menu, 0, pager.height).y <= volume.mapToItem(menu, 0, 0).y, label + ": pager overlaps volume")
             verify(bottomOf(strip) <= pager.mapToItem(menu, 0, 0).y, label + ": strip overlaps applets")
             verify(bottomOf(status) <= strip.mapToItem(menu, 0, 0).y + 1, label + ": status overlaps strip")
             verify(status.mapToItem(menu, 0, 0).y >= 70 * menu.unit - 1, label + ": status under the status bar")
-            compare(menu.columnWidth * menu.columns, width)
+            compare(menu.columnWidth * menu.columns, menu.leftWidth)
             verify(volume.x >= 0 && volume.x + volume.width * menu.unit <= width + 0.5, label + ": slider horizontal fit")
             for (const id of ["WiFi", "Bluetooth", "MobileData", "FlightMode"]) {
                 const host = findChild(menu, "quickApplet_" + id)
@@ -505,6 +553,7 @@ Item {
         function test_tall_phone_720x1600() { check_layout(720, 1600) }
         function test_wide_screen_1080x1920() { check_layout(1080, 1920) }
         function test_short_tablet_1024x768() { check_layout(1024, 768) }
+        function test_turned_phone_1366x768() { check_layout(1366, 768) }
         function test_small_320x568() { check_layout(320, 568) }
     }
 }

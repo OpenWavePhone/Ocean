@@ -11,7 +11,8 @@ Item {
     property real reveal: 0
     property real surfaceScale: 1
     property real surfaceTop: 0
-    readonly property real keyboardHeight: keyboard.height
+    readonly property real keyboardFit: height > 0 ? Math.min(1, height * 0.5 / keyboard.height) : 1
+    readonly property real keyboardHeight: keyboard.height * keyboardFit
     readonly property real coverage: keyboardHeight * reveal
     readonly property bool wanted: input !== null && input.open && allowed
 
@@ -66,8 +67,10 @@ Item {
     DropletKeyboard {
         id: keyboard
         objectName: "dropletKeyboard"
-        width: layer.width
+        width: layer.width / layer.keyboardFit
         y: layer.height - layer.coverage
+        scale: layer.keyboardFit
+        transformOrigin: Item.TopLeft
         visible: layer.reveal > 0
         enabled: layer.wanted
         hue: Applets.Appearance.accent.hslHue

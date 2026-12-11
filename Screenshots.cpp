@@ -5,6 +5,7 @@
 #include <QDebug>
 #include <QImage>
 #include <QQuickWindow>
+#include <QTransform>
 
 #undef signals
 #include <gio/gio.h>
@@ -49,9 +50,10 @@ Screenshots::~Screenshots()
     m_pool.waitForDone();
 }
 
-void Screenshots::capture(QQuickWindow *window)
+void Screenshots::capture(QQuickWindow *window, int turn)
 {
-    save(window ? window->grabWindow() : QImage());
+    const QImage image = window ? window->grabWindow() : QImage();
+    save(turn && !image.isNull() ? image.transformed(QTransform().rotate(-turn)) : image);
 }
 
 void Screenshots::save(const QImage &image)

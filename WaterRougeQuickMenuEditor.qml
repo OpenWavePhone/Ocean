@@ -361,10 +361,14 @@ Item {
                             DragHandler {
                                 id: reorderDrag
                                 target: null
-                                xAxis.enabled: false
-                                yAxis.enabled: true
                                 onTranslationChanged: {
-                                    if (active) row.dragOffsetY = translation.y
+                                    if (!active) return
+                                    const origin = editor.mapToItem(null, 0, 0)
+                                    const down = editor.mapToItem(null, 0, 1)
+                                    const x = down.x - origin.x
+                                    const y = down.y - origin.y
+                                    row.dragOffsetY = ((centroid.scenePosition.x - centroid.scenePressPosition.x) * x
+                                        + (centroid.scenePosition.y - centroid.scenePressPosition.y) * y) / Math.hypot(x, y)
                                 }
                                 onActiveChanged: {
                                     if (!active) {

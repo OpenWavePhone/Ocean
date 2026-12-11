@@ -13,6 +13,65 @@ ApplicationWindow {
     readonly property real displayScale: typeof Wallpaper !== "undefined" && Wallpaper && Wallpaper.displayScale > 0
         ? Wallpaper.displayScale : 1
     readonly property real contentScale: Math.min(width / 768, height / 1366) * displayScale
+    property int rotationAngle: 0
+    readonly property bool landscape: rotationAngle !== 0
+    property bool rotating: false
+    property real foldAmount: 1
+    property int targetAngle: 0
+    property var orientationSensor: null
+    property bool sensorPending: false
+    readonly property bool rotationBlocked: rotating || sessionLocked || transitionBusy || appLoading
+        || promptModal || pendingTerminationAppId !== "" || recentTransition.active
+    function rotate() {
+        turnTo(landscape ? 0 : 90)
+    }
+    function turnTo(angle) {
+        if (rotationBlocked || angle === rotationAngle)
+            return
+        if (reduceMotion) {
+            setRotation(angle)
+            return
+        }
+        targetAngle = angle
+        rotating = true
+        rotateAnimation.start()
+    }
+    function followSensor() {
+        if (!sensorPending || rotationBlocked || !orientationSensor)
+            return
+        sensorPending = false
+        turnTo(orientationSensor.angle)
+    }
+    onRotationBlockedChanged: Qt.callLater(followSensor)
+    onOrientationSensorChanged: {
+        sensorPending = true
+        Qt.callLater(followSensor)
+    }
+    Connections {
+        target: root.orientationSensor
+        ignoreUnknownSignals: true
+        function onAngleChanged() {
+            root.sensorPending = true
+            root.followSensor()
+        }
+    }
+    function setRotation(angle) {
+        if (rotationAngle === angle)
+            return
+        quickMenu.dismiss()
+        edgeNavigation.close()
+        appMenu.close()
+        movableAppId = ""
+        rotationAngle = angle
+        snapAnimation.stop()
+        drawerSheet.y = drawerSheet.open ? drawerSheet.openY : drawerSheet.closedY
+    }
+    function resetRotation() {
+        rotateAnimation.stop()
+        rotating = false
+        foldAmount = 1
+        setRotation(0)
+    }
     readonly property var qaLaunchTargetIds: ["com.openwave.ocean", "com.openwave.photos"]
     readonly property int qaLaunchTargetCount: qaLaunchTargetIds.filter(
         appId => installedApps.indexOf(appId) >= 0).length
@@ -39,10 +98,14 @@ ApplicationWindow {
     }
     onDropletSurfaceChanged: updateAppPan()
     onSessionLockedChanged: {
-        if (sessionLocked)
+        if (sessionLocked) {
             dropletLayer.dismiss()
-        else
+            resetRotation()
+        } else {
             screenOff = false
+            sensorPending = true
+            Qt.callLater(followSensor)
+        }
     }
     onApplicationVisibleChanged: if (!applicationVisible) dropletLayer.dismiss()
     Connections {
@@ -52,7 +115,7 @@ ApplicationWindow {
     }
 
     property var appController: null
-    onAppControllerChanged: if (appController) appController.setDockSlots(appGrid.columns)
+    onAppControllerChanged: if (appController) appController.setDockSlots(appGrid.dockSlots)
     property var lockController: null
     property var powerController: null
     property var phoneKeys: null
@@ -416,7 +479,7 @@ ApplicationWindow {
         if (screenOff || !screenshots)
             return
         volumePanel.hide()
-        screenshots.capture(root)
+        screenshots.capture(root, rotationAngle)
     }
     function choosePowerAction(action) {
         if (action === "lock") {
@@ -1061,7 +1124,7 @@ ApplicationWindow {
 
     function exitTargetRect() {
         const fallback = Qt.rect(0, 0, oceanScreen.width, oceanScreen.height)
-        if (reduceMotion)
+        if (reduceMotion || landscape)
             return fallback
         const rect = recentGrid.cardRect(0, oceanScreen)
         if (rect.width > 0)
@@ -1263,6 +1326,26 @@ ApplicationWindow {
 
     ListModel { id: recentApps }
 
+    SequentialAnimation {
+        id: rotateAnimation
+        NumberAnimation {
+            target: root
+            property: "foldAmount"
+            to: 0.02
+            duration: Motion.fast
+            easing.type: Easing.InCubic
+        }
+        ScriptAction { script: root.setRotation(root.targetAngle) }
+        NumberAnimation {
+            target: root
+            property: "foldAmount"
+            to: 1
+            duration: Motion.base
+            easing.type: Easing.OutCubic
+        }
+        ScriptAction { script: root.rotating = false }
+    }
+
     NumberAnimation {
         id: exitAnimation
         target: root
@@ -1310,13 +1393,24 @@ ApplicationWindow {
         id: oceanScreen
         objectName: "oceanScreen"
 
-        width: root.contentScale > 0 ? root.width / root.contentScale : 768
-        height: root.contentScale > 0 ? root.height / root.contentScale : 1366
+        width: root.contentScale > 0
+               ? (root.landscape ? root.height : root.width) / root.contentScale
+               : (root.landscape ? 1366 : 768)
+        height: root.contentScale > 0
+                ? (root.landscape ? root.width : root.height) / root.contentScale
+                : (root.landscape ? 768 : 1366)
 
-        x: Math.round((root.width - width * scale) / 2)
-        y: Math.round((root.height - height * scale) / 2)
+        x: (root.width - width) / 2
+        y: (root.height - height) / 2
         scale: root.contentScale
-        transformOrigin: Item.TopLeft
+        rotation: root.rotationAngle
+        transformOrigin: Item.Center
+        transform: Scale {
+            origin.x: oceanScreen.width / 2
+            origin.y: oceanScreen.height / 2
+            xScale: root.landscape ? root.foldAmount : 1
+            yScale: root.landscape ? 1 : root.foldAmount
+        }
 
         clip: true
 
@@ -1433,10 +1527,11 @@ ApplicationWindow {
             scale: root.reduceMotion ? 1 : 1 - Motion.depthScale * depth
             opacity: 1 - Motion.depthDim * depth
             transformOrigin: Item.Center
-            x: 32
-            y: 147
-            width: parent.width - 64
-            height: Math.max(0, drawerSheet.closedY - y - 80)
+            x: 32 + (root.rotationAngle < 0 ? 203 : 0)
+            y: root.landscape ? 100 : 147
+            width: parent.width - 64 - (root.landscape ? 203 : 0)
+            height: Math.max(0, parent.height - y - (root.landscape ? 32 : 283))
+            columns: root.landscape ? 4 : 2
             model: recentApps
             viewportItem: oceanScreen
             appController: root.appController
@@ -1491,7 +1586,8 @@ ApplicationWindow {
                     height: 30
 
                     anchors.left: parent.left
-                    anchors.leftMargin: 22
+                    anchors.leftMargin: 22 + (root.rotationAngle < 0 && !root.applicationVisible
+                                              ? 203 * (1 - drawerSheet.progress) : 0)
                     anchors.verticalCenter: parent.verticalCenter
 
                     fillMode: Image.PreserveAspectFit
@@ -1555,7 +1651,8 @@ ApplicationWindow {
                     height: 34
 
                     anchors.right: parent.right
-                    anchors.rightMargin: 18
+                    anchors.rightMargin: 18 + (root.rotationAngle > 0 && !root.applicationVisible
+                                               ? 203 * (1 - drawerSheet.progress) : 0)
                     anchors.verticalCenter: parent.verticalCenter
 
                     fillMode: Image.PreserveAspectFit
@@ -1573,298 +1670,326 @@ ApplicationWindow {
         }
 
         Item {
-            id: drawerSheet
-            objectName: "drawerSheet"
-
-            property real closedY: oceanScreen.height - 203
-            property real openY: statusBar.height
-
-            readonly property real chevronArrival:
-                Math.max(0, Math.min(1, 1 - (y - openY) / 96))
-            readonly property real chevronBlend:
-                chevronArrival * chevronArrival * (3 - 2 * chevronArrival)
-
-            property bool open: false
-            enabled: !root.applicationVisible && !root.transitionBusy
-                     && quickMenu.progress === 0 && !root.promptModal && !root.sessionLocked
-
-            property color drawerColor: "#D9454E53"
-
-            property real progress: {
-                var travel = closedY - openY
-
-                if (travel <= 0)
-                    return 0
-
-                return Math.max(
-                    0,
-                    Math.min(
-                        1,
-                        (closedY - y) / travel
-                    )
-                )
-            }
-
-            property real statusBarMorphProgress:
-                Math.max(
-                    0,
-                    Math.min(
-                        1,
-                        (progress - 0.25) / 0.20
-                    )
-                )
-
-            property bool dragging: handleDrag.active
-
-            onClosedYChanged: Qt.callLater(function() {
-                if (!drawerSheet.dragging)
-                    drawerSheet.animateTo(drawerSheet.open ? drawerSheet.openY : drawerSheet.closedY)
-            })
-
-            width: oceanScreen.width
-            height: oceanScreen.height - openY
-
-            x: 0
-            y: closedY
-
+            id: drawerFrame
+            objectName: "drawerFrame"
+            width: root.landscape ? oceanScreen.height : oceanScreen.width
+            height: root.landscape ? oceanScreen.width : oceanScreen.height
+            x: (oceanScreen.width - width) / 2
+            y: (oceanScreen.height - height) / 2
+            rotation: -root.rotationAngle
+            opacity: root.landscape ? 1 - quickMenu.progress : 1
             z: 20
 
-            property string draggedAppId: ""
-            property real dragPointerX: 0
-            property real dragPointerY: 0
-            property int dragInsertionIndex: 0
-
-            function updateGridInsertion() {
-                if (!draggedAppId) return
-                const point = appGrid.mapFromItem(drawerSheet, dragPointerX, dragPointerY)
-                dragInsertionIndex = appGrid.insertionIndex(point.x, point.y)
-            }
-
-            function updateAppDrag(app, x, y) {
-                if (draggedAppId !== app.appId) return
-                const point = app.mapToItem(drawerSheet, x, y)
-                dragPointerX = point.x
-                dragPointerY = point.y
-                updateGridInsertion()
-            }
-
-            function beginAppDrag(app, x, y) {
-                if (!open || progress < 0.95 || !root.appController) return
-                draggedAppId = app.appId
-                updateAppDrag(app, x, y)
-            }
-
-            function finishAppDrag(app, x, y) {
-                if (draggedAppId !== app.appId) return
-                updateAppDrag(app, x, y)
-                const validDrop = dragPointerX >= 0 && dragPointerX <= width
-                    && dragPointerY >= 0 && dragPointerY <= height
-                const target = appGrid.dropTarget(dragInsertionIndex, app.appId)
-                draggedAppId = ""
-                root.movableAppId = ""
-                if (validDrop && !root.appController.moveApp(app.appId, target.favorites, target.index)) {
-                    appNotice.message = "Could not save app order."
-                    appNotice.visible = true
-                    noticeTimer.restart()
-                }
-            }
-
-            function animateTo(targetY, velocity) {
-                snapAnimation.stop()
-                if (root.reduceMotion) {
-                    drawerSheet.y = targetY
-                    return
-                }
-
-                snapAnimation.from = drawerSheet.y
-                snapAnimation.to = targetY
-
-                var fullDistance = drawerSheet.closedY - drawerSheet.openY
-                var remainingDistance = Math.abs(targetY - drawerSheet.y)
-                var fraction = remainingDistance / fullDistance
-
-                snapAnimation.duration = Motion.settleDuration(fraction, velocity || 0)
-
-                snapAnimation.start()
-            }
-
-            function openDrawer(velocity) {
-                open = true
-                animateTo(openY, velocity)
-            }
-
-            function closeDrawer(velocity) {
-                open = false
-                root.movableAppId = ""
-                appGrid.scrollToTop()
-                animateTo(closedY, velocity)
-            }
-
-            function toggleDrawer() {
-                if (open)
-                    closeDrawer()
-                else
-                    openDrawer()
-            }
-
-            function settle(releaseVelocityY) {
-                var travel = closedY - openY
-                var progress = (closedY - y) / travel
-                var openingVelocity = travel > 0 ? -(releaseVelocityY || 0) / travel : 0
-
-                if (Motion.projected(progress, openingVelocity) >= 0.5)
-                    openDrawer(openingVelocity)
-                else
-                    closeDrawer(-openingVelocity)
-            }
-
-            NumberAnimation {
-                id: snapAnimation
-
-                target: drawerSheet
-                property: "y"
-
-                easing.type: Easing.OutCubic
-            }
-
-            Rectangle {
-                anchors.fill: parent
-
-                color: drawerSheet.drawerColor
-                opacity: Math.min(1, drawerSheet.progress * 2) * (1 - loadingView.progress)
-            }
-
             Item {
-                id: drawerHandle
-                objectName: "drawerHandle"
-                visible: !loadingView.active
+                id: drawerSheet
+                objectName: "drawerSheet"
 
-                width: 180
-                height: 90
+                property real closedY: drawerFrame.height - 203
+                property real openY: root.landscape ? 0 : statusBar.height
 
-                anchors.horizontalCenter: parent.horizontalCenter
+                readonly property real chevronArrival:
+                    Math.max(0, Math.min(1, 1 - (y - openY) / 96))
+                readonly property real chevronBlend:
+                    chevronArrival * chevronArrival * (3 - 2 * chevronArrival)
+                readonly property real chevronTarget: root.landscape
+                    ? edgeNavigation.edgeWidth + 28 : statusBar.height / 2 - openY
 
-                y: -56
+                property bool open: false
+                enabled: !root.applicationVisible && !root.transitionBusy
+                         && quickMenu.progress === 0 && !root.promptModal && !root.sessionLocked
 
-                z: 40
+                property color drawerColor: "#D9454E53"
 
-                Item {
-                    id: drawerChevron
-                    objectName: "drawerChevron"
+                property real progress: {
+                    var travel = closedY - openY
 
-                    anchors.centerIn: parent
-                    anchors.verticalCenterOffset: drawerSheet.chevronBlend
-                        * (statusBar.height / 2 - drawerSheet.openY
-                           - drawerHandle.y - drawerHandle.height / 2)
+                    if (travel <= 0)
+                        return 0
 
-                    width: 28
-                    height: 16
-                    rotation: 180 * drawerSheet.chevronBlend
+                    return Math.max(
+                        0,
+                        Math.min(
+                            1,
+                            (closedY - y) / travel
+                        )
+                    )
+                }
 
-                    Chevron {
-                        color: "#202020"
-                        opacity: 1 - drawerSheet.chevronBlend
-                    }
+                property real statusBarMorphProgress:
+                    Math.max(
+                        0,
+                        Math.min(
+                            1,
+                            (progress - 0.25) / 0.20
+                        )
+                    )
 
-                    Chevron {
-                        objectName: "arrivingChevron"
-                        opacity: drawerSheet.chevronBlend
+                property bool dragging: handleDrag.active
+
+                onClosedYChanged: Qt.callLater(function() {
+                    if (!drawerSheet.dragging)
+                        drawerSheet.animateTo(drawerSheet.open ? drawerSheet.openY : drawerSheet.closedY)
+                })
+
+                width: drawerFrame.width
+                height: drawerFrame.height - openY
+
+                x: 0
+                y: closedY
+
+                property string draggedAppId: ""
+                property real dragPointerX: 0
+                property real dragPointerY: 0
+                property int dragInsertionIndex: 0
+
+                function updateGridInsertion() {
+                    if (!draggedAppId) return
+                    const point = appGrid.mapFromItem(drawerContent, dragPointerX, dragPointerY)
+                    dragInsertionIndex = appGrid.insertionIndex(point.x, point.y)
+                }
+
+                function updateAppDrag(app, x, y) {
+                    if (draggedAppId !== app.appId) return
+                    const point = app.mapToItem(drawerContent, x, y)
+                    dragPointerX = point.x
+                    dragPointerY = point.y
+                    updateGridInsertion()
+                }
+
+                function beginAppDrag(app, x, y) {
+                    if (!open || progress < 0.95 || !root.appController) return
+                    draggedAppId = app.appId
+                    updateAppDrag(app, x, y)
+                }
+
+                function finishAppDrag(app, x, y) {
+                    if (draggedAppId !== app.appId) return
+                    updateAppDrag(app, x, y)
+                    const validDrop = dragPointerX >= 0 && dragPointerX <= drawerContent.width
+                        && dragPointerY >= 0 && dragPointerY <= drawerContent.height
+                    const target = appGrid.dropTarget(dragInsertionIndex, app.appId)
+                    draggedAppId = ""
+                    root.movableAppId = ""
+                    if (validDrop && !root.appController.moveApp(app.appId, target.favorites, target.index)) {
+                        appNotice.message = "Could not save app order."
+                        appNotice.visible = true
+                        noticeTimer.restart()
                     }
                 }
 
-                DragHandler {
-                    id: handleDrag
+                function animateTo(targetY, velocity) {
+                    snapAnimation.stop()
+                    if (root.reduceMotion) {
+                        drawerSheet.y = targetY
+                        return
+                    }
+
+                    snapAnimation.from = drawerSheet.y
+                    snapAnimation.to = targetY
+
+                    var fullDistance = drawerSheet.closedY - drawerSheet.openY
+                    var remainingDistance = Math.abs(targetY - drawerSheet.y)
+                    var fraction = remainingDistance / fullDistance
+
+                    snapAnimation.duration = Motion.settleDuration(fraction, velocity || 0)
+
+                    snapAnimation.start()
+                }
+
+                function openDrawer(velocity) {
+                    open = true
+                    animateTo(openY, velocity)
+                }
+
+                function closeDrawer(velocity) {
+                    open = false
+                    root.movableAppId = ""
+                    appGrid.scrollToTop()
+                    animateTo(closedY, velocity)
+                }
+
+                function toggleDrawer() {
+                    if (open)
+                        closeDrawer()
+                    else
+                        openDrawer()
+                }
+
+                function settle(releaseVelocityY) {
+                    var travel = closedY - openY
+                    var progress = (closedY - y) / travel
+                    var openingVelocity = travel > 0 ? -(releaseVelocityY || 0) / travel : 0
+
+                    if (Motion.projected(progress, openingVelocity) >= 0.5)
+                        openDrawer(openingVelocity)
+                    else
+                        closeDrawer(-openingVelocity)
+                }
+
+                NumberAnimation {
+                    id: snapAnimation
 
                     target: drawerSheet
+                    property: "y"
 
-                    xAxis.enabled: false
+                    easing.type: Easing.OutCubic
+                }
 
-                    yAxis.minimum: drawerSheet.openY
-                    yAxis.maximum: drawerSheet.closedY
+                Rectangle {
+                    anchors.fill: parent
 
-                    onActiveChanged: {
-                        if (handleDrag.active)
-                            snapAnimation.stop()
-                        else {
-                            const releaseVelocityY = handleDrag.centroid.velocity.y
-                            Qt.callLater(function() { drawerSheet.settle(releaseVelocityY) })
+                    color: drawerSheet.drawerColor
+                    opacity: Math.min(1, drawerSheet.progress * 2) * (1 - loadingView.progress)
+                }
+
+                Item {
+                    id: drawerHandle
+                    objectName: "drawerHandle"
+                    visible: !loadingView.active
+
+                    width: 180
+                    height: 90
+
+                    anchors.horizontalCenter: parent.horizontalCenter
+
+                    y: root.landscape
+                        ? -56 + drawerSheet.chevronBlend * (drawerSheet.chevronTarget + 11) : -56
+
+                    z: 40
+
+                    Item {
+                        id: drawerChevron
+                        objectName: "drawerChevron"
+
+                        anchors.centerIn: parent
+                        anchors.verticalCenterOffset: drawerSheet.chevronBlend
+                            * (drawerSheet.chevronTarget - drawerHandle.y - drawerHandle.height / 2)
+
+                        width: 28
+                        height: 16
+                        rotation: 180 * drawerSheet.chevronBlend
+
+                        Chevron {
+                            color: "#202020"
+                            opacity: 1 - drawerSheet.chevronBlend
+                        }
+
+                        Chevron {
+                            objectName: "arrivingChevron"
+                            opacity: drawerSheet.chevronBlend
+                        }
+                    }
+
+                    DragHandler {
+                        id: handleDrag
+
+                        target: drawerSheet
+
+                        xAxis.enabled: false
+
+                        yAxis.minimum: drawerSheet.openY
+                        yAxis.maximum: drawerSheet.closedY
+
+                        onActiveChanged: {
+                            if (handleDrag.active)
+                                snapAnimation.stop()
+                            else {
+                                const releaseVelocityY = handleDrag.centroid.velocity.y
+                                Qt.callLater(function() { drawerSheet.settle(releaseVelocityY) })
+                            }
+                        }
+                    }
+
+                    TapHandler {
+                        onTapped: {
+                            if (qaGraphicsDiagnostics)
+                                console.info("OCEAN_QA drawer-handle-tapped")
+                            drawerSheet.toggleDrawer()
                         }
                     }
                 }
 
-                TapHandler {
-                    onTapped: {
-                        if (qaGraphicsDiagnostics)
-                            console.info("OCEAN_QA drawer-handle-tapped")
-                        drawerSheet.toggleDrawer()
+                Item {
+                    id: drawerContent
+                    objectName: "drawerContent"
+                    width: root.landscape ? drawerSheet.height : drawerSheet.width
+                    height: root.landscape ? drawerSheet.width : drawerSheet.height
+                    anchors.centerIn: parent
+                    rotation: root.rotationAngle
+
+                    DrawerAppGrid {
+                        id: appGrid
+                        objectName: "appDrawerGrid"
+                        opacity: 1 - Math.min(1, loadingView.progress * 3)
+                        enabled: !loadingView.active && !root.sessionLocked && !lockScreen.revealActive
+
+                        anchors.top: parent.top
+                        anchors.left: parent.left
+                        anchors.right: parent.right
+                        anchors.bottom: parent.bottom
+                        anchors.bottomMargin: 16
+                        anchors.topMargin: root.landscape ? statusBar.height * drawerSheet.progress : 0
+
+                        apps: root.drawerApps
+                        displayScale: root.displayScale
+                        rail: root.landscape
+                        railFlipped: root.rotationAngle < 0
+                        railHeight: drawerContent.height
+                        function publishDockSlots() {
+                            if (root.appController) root.appController.setDockSlots(dockSlots)
+                        }
+                        onDockSlotsChanged: Qt.callLater(publishDockSlots)
+                        Component.onCompleted: publishDockSlots()
+                        favoriteCount: root.favoriteApps.length
+                        revealProgress: drawerSheet.progress
+                        artwork: root.appArtwork
+                        qaDiagnostics: qaGraphicsDiagnostics
+                        qaTargetReady: root.qaDrawerReady
+                        renderScale: root.contentScale
+                        reduceMotion: root.reduceMotion
+                        draggable: drawerSheet.open && drawerSheet.progress > 0.95
+                        appDragActive: drawerSheet.draggedAppId.length > 0
+                        movableAppId: root.movableAppId
+                        appDragY: drawerSheet.dragPointerY - y
+                        onContentYChanged: drawerSheet.updateGridInsertion()
+                        onClicked: app => root.requestAppLaunch(app)
+                        onAppLongPressed: app => root.showAppMenu(app)
+                        onAppDragStarted: (app, x, y) => drawerSheet.beginAppDrag(app, x, y)
+                        onAppDragMoved: (app, x, y) => drawerSheet.updateAppDrag(app, x, y)
+                        onAppDragFinished: (app, x, y) => drawerSheet.finishAppDrag(app, x, y)
                     }
-                }
-            }
 
-            DrawerAppGrid {
-                id: appGrid
-                objectName: "appDrawerGrid"
-                opacity: 1 - Math.min(1, loadingView.progress * 3)
-                enabled: !loadingView.active && !root.sessionLocked && !lockScreen.revealActive
-
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.right: parent.right
-                anchors.bottom: parent.bottom
-                anchors.bottomMargin: 16
-
-                apps: root.drawerApps
-                displayScale: root.displayScale
-                onColumnsChanged: if (root.appController) root.appController.setDockSlots(columns)
-                Component.onCompleted: if (root.appController) root.appController.setDockSlots(columns)
-                favoriteCount: root.favoriteApps.length
-                revealProgress: drawerSheet.progress
-                artwork: root.appArtwork
-                qaDiagnostics: qaGraphicsDiagnostics
-                qaTargetReady: root.qaDrawerReady
-                renderScale: root.contentScale
-                reduceMotion: root.reduceMotion
-                draggable: drawerSheet.open && drawerSheet.progress > 0.95
-                appDragActive: drawerSheet.draggedAppId.length > 0
-                movableAppId: root.movableAppId
-                appDragY: drawerSheet.dragPointerY - y
-                onContentYChanged: drawerSheet.updateGridInsertion()
-                onClicked: app => root.requestAppLaunch(app)
-                onAppLongPressed: app => root.showAppMenu(app)
-                onAppDragStarted: (app, x, y) => drawerSheet.beginAppDrag(app, x, y)
-                onAppDragMoved: (app, x, y) => drawerSheet.updateAppDrag(app, x, y)
-                onAppDragFinished: (app, x, y) => drawerSheet.finishAppDrag(app, x, y)
-            }
-
-            Rectangle {
-                readonly property point position: appGrid.insertionPoint(drawerSheet.dragInsertionIndex)
-                visible: drawerSheet.draggedAppId.length > 0
-                         && y >= appGrid.y && y + height <= appGrid.y + appGrid.height
-                x: appGrid.x + position.x
-                y: appGrid.y + position.y + 5
-                width: 5; height: appGrid.iconSize - 10; radius: 2
-                color: "#00c9f2"
-                z: 48
-            }
-            Item {
-                visible: drawerSheet.draggedAppId.length > 0
-                x: drawerSheet.dragPointerX - width / 2
-                y: drawerSheet.dragPointerY - 57
-                width: 150; height: 163
-                z: 50
-                IconImage {
-                    x: (150 - appGrid.iconSize) / 2; y: 0
-                    width: appGrid.iconSize; height: appGrid.iconSize
-                    source: root.appArtwork[drawerSheet.draggedAppId]
-                        ? root.appArtwork[drawerSheet.draggedAppId][1] : ""
-                    renderScale: root.contentScale
-                }
-                Text {
-                    anchors.top: parent.top; anchors.topMargin: appGrid.iconSize + 8
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    text: root.appArtwork[drawerSheet.draggedAppId]
-                        ? root.appArtwork[drawerSheet.draggedAppId][0] : ""
-                    color: "white"; font.family: root.font.family; font.pixelSize: 28
+                    Rectangle {
+                        readonly property point position: appGrid.insertionPoint(drawerSheet.dragInsertionIndex)
+                        visible: drawerSheet.draggedAppId.length > 0
+                                 && y >= appGrid.y && y + height <= appGrid.y + appGrid.height
+                        x: appGrid.x + position.x
+                        y: appGrid.y + position.y + 5
+                        width: 5; height: appGrid.iconSize - 10; radius: 2
+                        color: "#00c9f2"
+                        z: 48
+                    }
+                    Item {
+                        visible: drawerSheet.draggedAppId.length > 0
+                        x: drawerSheet.dragPointerX - width / 2
+                        y: drawerSheet.dragPointerY - 57
+                        width: 150; height: 163
+                        z: 50
+                        IconImage {
+                            x: (150 - appGrid.iconSize) / 2; y: 0
+                            width: appGrid.iconSize; height: appGrid.iconSize
+                            source: root.appArtwork[drawerSheet.draggedAppId]
+                                ? root.appArtwork[drawerSheet.draggedAppId][1] : ""
+                            renderScale: root.contentScale
+                        }
+                        Text {
+                            anchors.top: parent.top; anchors.topMargin: appGrid.iconSize + 8
+                            anchors.horizontalCenter: parent.horizontalCenter
+                            text: root.appArtwork[drawerSheet.draggedAppId]
+                                ? root.appArtwork[drawerSheet.draggedAppId][0] : ""
+                            color: "white"; font.family: root.font.family; font.pixelSize: 28
+                        }
+                    }
                 }
             }
         }
@@ -2098,7 +2223,9 @@ ApplicationWindow {
                      && drawerSheet.progress < 0.02)) && !loadingView.active
                      && !recentTransition.active && !root.transitionBusy
                      && !root.promptModal && !root.sessionLocked
+            rotated: root.landscape
             onLockRequested: root.lockSession()
+            onRotateRequested: root.rotate()
             onAddAppletsRequested: root.openSettingsForDetails()
             onAppearanceApplied: (id, name, wallpaper) => root.appearanceApplied(id, name, wallpaper)
         }
@@ -2304,9 +2431,10 @@ ApplicationWindow {
             id: volumePanel
             objectName: "volumePanel"
             z: 315
-            unit: Math.min(oceanScreen.width / 390, oceanScreen.height / 694)
+            unit: Math.min(Math.min(oceanScreen.width, oceanScreen.height) / 390,
+                           Math.max(oceanScreen.width, oceanScreen.height) / 694)
             x: oceanScreen.width - width - 10 * unit
-            y: 150 * oceanScreen.height / 694
+            y: Math.min(150 * oceanScreen.height / 694, oceanScreen.height - height - 10 * unit)
             volume: root.quickMenuBackend ? root.quickMenuBackend.volume : 0
             accent: Applets.Appearance.accent
             reduceMotion: root.reduceMotion

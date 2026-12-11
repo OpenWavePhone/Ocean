@@ -17,6 +17,7 @@
 #include "PowerController.h"
 #include "PhoneKeys.h"
 #include "PlaybackVolume.h"
+#include "OrientationSensor.h"
 #include "Screenshots.h"
 #include "AppearanceApplier.h"
 #include "UninstallController.h"
@@ -139,6 +140,7 @@ int main(int argc, char *argv[])
     phoneKeys.setHardwarePowerKeyEnabled(!PhoneKeys::hasAcpiPowerButton());
     app.installEventFilter(&phoneKeys);
     Screenshots screenshots;
+    OrientationSensor orientationSensor;
     PlaybackVolume playbackVolume;
     QObject::connect(&playbackVolume, &PlaybackVolume::adjusted, &quickMenuBackend, &QuickMenuBackend::refresh);
     QQmlApplicationEngine engine;
@@ -160,6 +162,7 @@ int main(int argc, char *argv[])
         {QStringLiteral("powerController"), QVariant::fromValue(&powerController)},
         {QStringLiteral("phoneKeys"), QVariant::fromValue(&phoneKeys)},
         {QStringLiteral("screenshots"), QVariant::fromValue(&screenshots)},
+        {QStringLiteral("orientationSensor"), QVariant::fromValue(&orientationSensor)},
         {QStringLiteral("playbackVolume"), QVariant::fromValue(&playbackVolume)},
         {QStringLiteral("uninstallController"), QVariant::fromValue(&uninstallController)},
         {QStringLiteral("quickMenuBackend"), QVariant::fromValue(&quickMenuBackend)},

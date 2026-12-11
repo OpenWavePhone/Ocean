@@ -11,6 +11,7 @@ Item {
     property string fontFamily: "Inter"
     property bool reduceMotion: false
     property bool interactionEnabled: true
+    property int columns: 2
     readonly property real motionMargin: 32
     property alias model: view.model
     property alias contentX: view.contentX
@@ -46,7 +47,7 @@ Item {
             id: view
             anchors.fill: parent
             anchors.margins: grid.motionMargin
-            cellWidth: width / 2
+            cellWidth: width / grid.columns
             cellHeight: grid.cardHeight + 32
             flow: GridView.FlowLeftToRight
             flickableDirection: Flickable.VerticalFlick

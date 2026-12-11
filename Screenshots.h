@@ -14,7 +14,7 @@ public:
     explicit Screenshots(QObject *parent = nullptr);
     ~Screenshots() override;
 
-    Q_INVOKABLE void capture(QQuickWindow *window);
+    Q_INVOKABLE void capture(QQuickWindow *window, int turn = 0);
     void save(const QImage &image);
 
 signals:

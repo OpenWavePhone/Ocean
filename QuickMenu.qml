@@ -20,26 +20,34 @@ Item {
     property bool open: false
     property real progress: 0
     property int columns: 5
+    property bool rotated: false
     signal lockRequested()
+    signal rotateRequested()
     signal addAppletsRequested()
     signal appearanceApplied(string id, string name, url wallpaper)
     readonly property real bottomY: Math.round(height * 1145 / 1366)
-    readonly property real unit: Math.max(0.1, Math.min(width / 768, bottomY / 1145))
+    readonly property bool wide: width > height * 1.2
+    readonly property real leftWidth: wide ? Math.round(width / 2) : width
+    readonly property real unit: Math.max(0.1, wide ? Math.min(leftWidth / 768, bottomY / 720)
+                                                    : Math.min(width / 768, bottomY / 1145))
     readonly property real chevronStartY: appVisible ? 27 : 94
     readonly property real chevronEndY: bottomY - 41
     readonly property real arrival: smoothProgress(0.82, 1)
     readonly property real contentOpacity: smoothProgress(0.14, 0.34)
     readonly property var entries: Applets.AppletRegistry.panelApplets
     readonly property int pageCount: Math.max(1, Math.ceil((entries.length + 1) / columns))
-    readonly property real columnWidth: width / columns
+    readonly property real columnWidth: leftWidth / columns
     readonly property real stripTop: Math.round(134 * unit)
     readonly property bool hasAppearances: Applets.Appearance.presets.length > 0
     readonly property real stripSize: Math.round(Math.min(width / 4, 196 * unit))
     readonly property real appletsTop: hasAppearances ? stripTop + stripSize + Math.round(74 * unit)
                                                       : stripTop + Math.round(24 * unit)
-    readonly property real appletRowHeight: Math.round(210 * unit)
+    readonly property real appletRowHeight: Math.round(wide ? Math.max(210 * unit, columnWidth * 1.35) : 210 * unit)
     readonly property real dotsTop: appletsTop + appletRowHeight + Math.round(6 * unit)
-    readonly property real volumeTop: dotsTop + Math.round(54 * unit)
+    readonly property real volumeTop: wide ? Math.round(stripTop + (dotsTop - stripTop - 266 * unit) / 2)
+                                           : dotsTop + Math.round(54 * unit)
+    readonly property real sliderLeft: wide ? leftWidth : 0
+    readonly property real sliderSpan: wide ? width - leftWidth : width
     readonly property real brightnessTop: volumeTop + Math.round(140 * unit)
 
     function smoothProgress(start, end) {
@@ -78,6 +86,28 @@ Item {
 
     function toggle() { settle(!open, 0) }
 
+    function downward(centroid) {
+        const origin = mapToItem(null, 0, 0)
+        const down = mapToItem(null, 0, 1)
+        const x = down.x - origin.x
+        const y = down.y - origin.y
+        return ((centroid.scenePosition.x - centroid.scenePressPosition.x) * x
+            + (centroid.scenePosition.y - centroid.scenePressPosition.y) * y) / Math.hypot(x, y)
+    }
+
+    function dismiss() {
+        settleAnimation.stop()
+        open = false
+        progress = 0
+        if (backend) backend.setPolling(false)
+    }
+
+    Binding {
+        target: Applets.System
+        property: "rotated"
+        value: menu.rotated
+    }
+
     function chooseAppearance(preset) {
         if (!preset || !Applets.Appearance.select(preset.id))
             return
@@ -88,6 +118,7 @@ Item {
     Connections {
         target: Applets.System
         function onLockRequested() { menu.lockRequested() }
+        function onRotateRequested() { menu.rotateRequested() }
     }
 
     Timer {
@@ -112,6 +143,11 @@ Item {
         clip: true
         visible: menu.progress > 0
 
+        Rectangle {
+            width: panel.width
+            height: menu.height
+            color: "black"
+        }
         MultiEffect {
             width: panel.width
             height: menu.height
@@ -183,7 +219,7 @@ Item {
                 objectName: "quickMenuAppearances"
                 x: 0
                 y: menu.stripTop
-                width: parent.width
+                width: menu.leftWidth
                 height: menu.stripSize
                 contentWidth: appearanceRow.width
                 contentHeight: height
@@ -284,7 +320,7 @@ Item {
                 objectName: "quickMenuPager"
                 x: 0
                 y: menu.appletsTop
-                width: parent.width
+                width: menu.leftWidth
                 height: menu.appletRowHeight
                 contentWidth: width * menu.pageCount
                 contentHeight: height
@@ -363,7 +399,7 @@ Item {
                 objectName: "quickMenuPageDots"
                 visible: menu.pageCount > 1
                 spacing: Math.round(14 * menu.unit)
-                anchors.horizontalCenter: parent.horizontalCenter
+                x: Math.round((menu.leftWidth - width) / 2)
                 y: menu.dotsTop
                 opacity: menu.smoothProgress(0.3, 0.5)
 
@@ -396,9 +432,9 @@ Item {
                 objectName: "quickVolume"
                 transformOrigin: Item.TopLeft
                 scale: menu.unit
-                x: Math.round(56 * menu.unit)
+                x: menu.sliderLeft + Math.round(56 * menu.unit)
                 y: menu.volumeTop
-                width: (parent.width - Math.round(112 * menu.unit)) / menu.unit
+                width: (menu.sliderSpan - Math.round(112 * menu.unit)) / menu.unit
                 accessibleName: qsTr("Volume")
                 labelFont: menu.lightFont
                 value: Applets.System.volume
@@ -414,9 +450,9 @@ Item {
                 objectName: "quickBrightness"
                 transformOrigin: Item.TopLeft
                 scale: menu.unit
-                x: Math.round(56 * menu.unit)
+                x: menu.sliderLeft + Math.round(56 * menu.unit)
                 y: menu.brightnessTop
-                width: (parent.width - Math.round(112 * menu.unit)) / menu.unit
+                width: (menu.sliderSpan - Math.round(112 * menu.unit)) / menu.unit
                 accessibleName: qsTr("Device Brightness")
                 labelFont: menu.lightFont
                 value: Applets.System.brightness
@@ -453,7 +489,8 @@ Item {
         DragHandler {
             id: pullGesture
             target: null
-            xAxis.enabled: false
+            xAxis.enabled: menu.rotated
+            yAxis.enabled: !menu.rotated
             property real initialProgress: 0
             property real previousY: 0
             property double previousTime: 0
@@ -462,7 +499,7 @@ Item {
                 if (active) {
                     settleAnimation.stop()
                     initialProgress = menu.progress
-                    previousY = translation.y
+                    previousY = menu.downward(centroid)
                     previousTime = Date.now()
                     releaseVelocity = 0
                 } else {
@@ -476,12 +513,13 @@ Item {
                 if (!active) return
                 const now = Date.now()
                 const elapsed = Math.max(1, now - previousTime)
-                const delta = translation.y - previousY
+                const pulled = menu.downward(centroid)
+                const delta = pulled - previousY
                 releaseVelocity = delta * 1000 / elapsed
-                previousY = translation.y
+                previousY = pulled
                 previousTime = now
                 menu.progress = Math.max(0, Math.min(1,
-                    initialProgress + translation.y / (menu.chevronEndY - menu.chevronStartY)))
+                    initialProgress + pulled / (menu.chevronEndY - menu.chevronStartY)))
             }
         }
         TapHandler { onTapped: menu.toggle() }

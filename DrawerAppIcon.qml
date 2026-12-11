@@ -28,6 +28,8 @@ Item {
     property real labelWidth: width
     property real labelOpacity: 1
     property real reveal: 1
+    property real shiftX: 0
+    property real shiftY: 0
     signal longPressed(var app)
     signal clicked(var app)
     signal dragStarted(var app, real x, real y)
@@ -51,6 +53,10 @@ Item {
             origin.y: root.height / 2
             xScale: 0.88 + 0.12 * root.reveal
             yScale: 0.88 + 0.12 * root.reveal
+        },
+        Translate {
+            x: root.shiftX
+            y: root.shiftY
         }
     ]
     SequentialAnimation {

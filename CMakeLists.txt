@@ -6,7 +6,7 @@ set(CMAKE_CXX_STANDARD 17)
 set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(GNUInstallDirs)
 
-find_package(Qt6 6.10 REQUIRED COMPONENTS Quick QuickControls2 Svg WaylandCompositor Network GuiPrivate)
+find_package(Qt6 6.10 REQUIRED COMPONENTS Quick QuickControls2 Svg WaylandCompositor Network DBus GuiPrivate)
 find_package(OpenWaveSDK REQUIRED COMPONENTS Controls Fonts Theme Applications Wallpaper Time Prompts SystemControls ApplicationData Identity)
 qt_standard_project_setup(REQUIRES 6.10)
 if(NOT TARGET openwave-quickmenu)
@@ -23,6 +23,7 @@ qt_add_executable(appOceanLauncher main.cpp AppController.cpp AppController.h An
     DropletInput.cpp DropletInput.h DropletBridge.cpp DropletBridge.h
     PhoneKeys.cpp PhoneKeys.h Screenshots.cpp Screenshots.h
     PlaybackVolume.cpp PlaybackVolume.h
+    OrientationSensor.cpp OrientationSensor.h
 )
 target_compile_definitions(appOceanLauncher PRIVATE QT_STATICPLUGIN)
 
@@ -144,7 +145,7 @@ set_target_properties(appOceanLauncher PROPERTIES
 )
 
 target_link_libraries(appOceanLauncher
-    PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::WaylandCompositor Qt6::Network Qt6::GuiPrivate OpenWave::Identity
+    PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::WaylandCompositor Qt6::Network Qt6::DBus Qt6::GuiPrivate OpenWave::Identity
             openwave-quickmenuplugin openwave-quickmenu
 )
 target_link_libraries(appOceanLauncher PRIVATE OpenWave::Controls OpenWave::Fonts OpenWave::Theme OpenWave::Applications OpenWave::Wallpaper OpenWave::Time OpenWave::Prompts OpenWave::SystemControls OpenWave::ApplicationData)

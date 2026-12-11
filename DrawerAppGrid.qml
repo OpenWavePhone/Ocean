@@ -21,9 +21,13 @@ Flickable {
     property real cellWidth: iconSize
     property real cellHeight: iconSize + 8 + labelHeight
     property real displayScale: 1
-    property real columnSpacing: displayScale === 1 || columns < 2 ? 35
-        : Math.max(8, Math.min(35 / Math.min(1, displayScale),
-                               Math.floor((width - 40 - columns * cellWidth) / (columns - 1))))
+    property bool rail: false
+    property bool railFlipped: false
+    property real railHeight: height
+    readonly property real railInset: 80
+    property real columnSpacing: rail
+        ? (columns < 2 ? 35 : Math.max(8, Math.floor((width - 2 * railInset - columns * cellWidth) / (columns - 1))))
+        : spacingFor(width, columns)
     property real rowSpacing: 46
     property real topPadding: 51
     property real bottomPadding: rowSpacing
@@ -31,12 +35,13 @@ Flickable {
     function rowReveal(row) { return Math.max(0, Math.min(1, (revealProgress - 0.05 - row * Motion.rowLag) / 0.5)) }
     readonly property real labelReveal: Math.max(0, Math.min(1, (revealProgress - 0.2) / 0.6))
     readonly property int count: apps.length
-    readonly property int columns: Math.max(1, Math.floor((width * displayScale + 35)
-                                                        / (cellWidth + 35)))
+    readonly property int dockSlots: Math.max(1, Math.floor(((rail ? railHeight : width) * displayScale + 35)
+                                                          / (cellWidth + 35)))
+    readonly property int columns: rail ? Math.max(dockSlots, Math.floor((width - 2 * railInset + 55) / 170)) : dockSlots
     readonly property int rowCount: Math.ceil(count / columns)
     readonly property real gridLeft: Math.max(0, (width - columns * cellWidth
                                                   - (columns - 1) * columnSpacing) / 2)
-    readonly property int dockCount: Math.min(favoriteCount, columns)
+    readonly property int dockCount: Math.min(favoriteCount, dockSlots)
 
     onCountChanged: if (qaDiagnostics)
         console.info("OCEAN_QA QML drawer-model count=" + count + " rows=" + rowCount)
@@ -66,13 +71,27 @@ Flickable {
         returnAnimation.start()
     }
 
+    function spacingFor(span, slots) {
+        return displayScale === 1 || slots < 2 ? 35
+            : Math.max(8, Math.min(35 / Math.min(1, displayScale),
+                                   Math.floor((span - 40 - slots * cellWidth) / (slots - 1))))
+    }
+
+    function railPoint(slot) {
+        const spacing = spacingFor(railHeight, dockSlots)
+        const edge = Math.max(0, (railHeight - dockSlots * cellWidth - (dockSlots - 1) * spacing) / 2)
+        const across = topPadding + iconSize / 2
+        const along = edge + slot * (cellWidth + spacing) + cellWidth / 2
+        return railFlipped ? Qt.point(width - across, along) : Qt.point(across, railHeight - along)
+    }
+
     function dropTarget(index, appId) {
         const current = apps.indexOf(appId)
         if (current >= 0 && (index === current || index === current + 1))
             return current < favoriteCount
                 ? {favorites: true, index: current}
                 : {favorites: false, index: current - favoriteCount}
-        if (index < favoriteCount || (index === favoriteCount && favoriteCount < columns))
+        if (index < favoriteCount || (index === favoriteCount && favoriteCount < dockSlots))
             return {favorites: true, index: Math.min(index, favoriteCount)}
         return {favorites: false, index: index - favoriteCount}
     }
@@ -177,7 +196,14 @@ Flickable {
                         iconSize: root.iconSize
                         labelWidth: root.cellWidth + root.columnSpacing
                         labelOpacity: root.labelReveal
-                        reveal: row.index * root.columns + index < root.dockCount ? 1 : root.rowReveal(row.index)
+                        readonly property int slot: row.index * root.columns + index
+                        readonly property bool docked: slot < root.dockCount
+                        readonly property real railWeight: root.rail && docked ? 1 - root.revealProgress : 0
+                        shiftX: railWeight === 0 ? 0 : railWeight * (root.railPoint(slot).x - root.gridLeft
+                            - index * (root.cellWidth + root.columnSpacing) - root.cellWidth / 2)
+                        shiftY: railWeight === 0 ? 0 : railWeight * (root.railPoint(slot).y
+                            - root.topPadding - root.iconSize / 2)
+                        reveal: docked ? 1 : root.rowReveal(row.index)
                         renderScale: root.renderScale
                         qaDiagnostics: root.qaDiagnostics
                         qaTargetReady: root.qaTargetReady
