@@ -1,4 +1,5 @@
 import QtQuick
+import "Motion.js" as Motion
 
 Item {
     id: root
@@ -42,14 +43,14 @@ Item {
         running: root.movable
         loops: Animation.Infinite
         onRunningChanged: if (!running) root.pulse = 1
-        NumberAnimation { target: root; property: "pulse"; to: 1.12; duration: 420; easing.type: Easing.InOutSine }
-        NumberAnimation { target: root; property: "pulse"; to: 1; duration: 420; easing.type: Easing.InOutSine }
+        NumberAnimation { target: root; property: "pulse"; to: 1.12; duration: Motion.pulse; easing.type: Easing.InOutSine }
+        NumberAnimation { target: root; property: "pulse"; to: 1; duration: Motion.pulse; easing.type: Easing.InOutSine }
     }
     Behavior on scale {
-        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Motion.pressIn; easing.type: Easing.OutCubic }
     }
     Behavior on opacity {
-        NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Motion.pressOut; easing.type: Easing.OutCubic }
     }
     Accessible.role: Accessible.Button
     Accessible.name: title
@@ -82,7 +83,7 @@ Item {
         radius: 28
         color: "white"
         opacity: root.movable ? 0.18 : 0
-        Behavior on opacity { NumberAnimation { duration: 120 } }
+        Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         z: -1
     }
 

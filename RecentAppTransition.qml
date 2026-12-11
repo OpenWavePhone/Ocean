@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import "Motion.js" as Motion
 
 Item {
     id: root
@@ -54,8 +55,8 @@ Item {
         property: "expansion"
         from: 0
         to: 1
-        duration: root.reduceMotion ? 0 : 460
-        easing.type: Easing.InOutCubic
+        duration: root.reduceMotion ? 0 : Motion.base + Motion.fast
+        easing.type: Easing.OutCubic
         onFinished: root.expanded()
     }
 
@@ -65,12 +66,11 @@ Item {
         property: "liveOpacity"
         from: 0
         to: 1
-        duration: root.reduceMotion ? 0 : 380
-        easing.type: Easing.InOutCubic
+        duration: Motion.duration(Motion.fast + 40, root.reduceMotion)
+        easing.type: Easing.OutCubic
         onFinished: root.finished()
     }
 
-    // The saved full-resolution app frame expands before the live surface fades in.
     Item {
         id: preview
         x: root.originRect.x * (1 - root.expansion)
@@ -78,7 +78,11 @@ Item {
         width: root.originRect.width + (root.width - root.originRect.width) * root.expansion
         height: root.originRect.height + (root.height - root.originRect.height) * root.expansion
         opacity: 1 - root.liveOpacity
-        clip: true
+        layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+        layer.effect: MultiEffect {
+            maskEnabled: true
+            maskSource: previewMask
+        }
 
         Rectangle { anchors.fill: parent; color: "#454e53" }
 
@@ -91,18 +95,20 @@ Item {
             smooth: true
             visible: status === Image.Ready
         }
+    }
 
-        MultiEffect {
+    Item {
+        id: previewMask
+        x: preview.x
+        y: preview.y
+        width: preview.width
+        height: preview.height
+        visible: false
+        layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+        Rectangle {
             anchors.fill: parent
-            source: snapshot
-            visible: snapshot.status === Image.Ready
-            blurEnabled: true
-            blur: 0.6
-            blurMax: 64
-            autoPaddingEnabled: false
+            radius: Motion.coverRadius * (1 - root.expansion)
         }
-
-        Rectangle { anchors.fill: parent; color: "#58000000" }
     }
 
     // Block input while the snapshot grows and while it crossfades to the app.

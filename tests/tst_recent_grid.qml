@@ -97,6 +97,16 @@ Item {
             compare(card(1).mapToItem(grid, 0, 0).y, card(2).mapToItem(grid, 0, 0).y)
             verify(card(1).x < card(2).mapToItem(grid, 0, 0).x)
         }
+        function test_card_rect_matches_the_card_in_the_target_space() {
+            const rect = grid.cardRect(1, scene)
+            const card1 = card(1)
+            const point = card1.mapToItem(scene, 0, 0)
+            compare(rect.x, point.x)
+            compare(rect.y, point.y)
+            compare(rect.width, card1.width)
+            compare(rect.height, card1.height)
+            compare(grid.cardRect(99, scene).width, 0)
+        }
         function test_disabled_card_does_not_activate() {
             grid.interactionEnabled = false
             mouseClick(card(0), 100, 100)

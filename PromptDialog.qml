@@ -4,6 +4,7 @@ import OpenWave.Fonts 1.0
 import OpenWave.Theme 1.0
 import QtQuick.Controls
 import QtQuick.Effects
+import "Motion.js" as Motion
 
 FocusScope {
     id: root
@@ -318,7 +319,7 @@ FocusScope {
                         radius: height / 2
                         color: "white"
                         width: root.progressValue >= 0 ? parent.width * Math.min(1, root.progressValue) : parent.width * 0.28
-                        Behavior on width { enabled: !root.reduceMotion && root.progressValue >= 0; NumberAnimation { duration: 180 } }
+                        Behavior on width { enabled: !root.reduceMotion && root.progressValue >= 0; NumberAnimation { duration: Motion.base } }
                         SequentialAnimation on x {
                             running: root.progressPrompt && root.progressValue < 0 && !root.reduceMotion && root.visible
                             loops: Animation.Infinite

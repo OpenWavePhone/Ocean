@@ -1,4 +1,5 @@
 import QtQuick
+import "Motion.js" as Motion
 
 Flickable {
     id: root
@@ -26,7 +27,8 @@ Flickable {
     property real rowSpacing: 46
     property real topPadding: 51
     property real bottomPadding: rowSpacing
-    readonly property real iconReveal: Math.max(0, Math.min(1, (revealProgress - 0.05) / 0.5))
+    readonly property real iconReveal: rowReveal(0)
+    function rowReveal(row) { return Math.max(0, Math.min(1, (revealProgress - 0.05 - row * Motion.rowLag) / 0.5)) }
     readonly property real labelReveal: Math.max(0, Math.min(1, (revealProgress - 0.2) / 0.6))
     readonly property int count: apps.length
     readonly property int columns: Math.max(1, Math.floor((width * displayScale + 35)
@@ -118,7 +120,7 @@ Flickable {
         target: root
         property: "contentY"
         to: 0
-        duration: 220
+        duration: Motion.base
         easing.type: Easing.OutCubic
     }
 
@@ -130,7 +132,7 @@ Flickable {
         move: Transition {
             NumberAnimation {
                 properties: "x,y"
-                duration: root.reduceMotion ? 0 : 180
+                duration: root.reduceMotion ? 0 : Motion.base
                 easing.type: Easing.OutCubic
             }
         }
@@ -151,7 +153,7 @@ Flickable {
                 move: Transition {
                     NumberAnimation {
                         properties: "x,y"
-                        duration: root.reduceMotion ? 0 : 180
+                        duration: root.reduceMotion ? 0 : Motion.base
                         easing.type: Easing.OutCubic
                     }
                 }
@@ -175,7 +177,7 @@ Flickable {
                         iconSize: root.iconSize
                         labelWidth: root.cellWidth + root.columnSpacing
                         labelOpacity: root.labelReveal
-                        reveal: row.index * root.columns + index < root.dockCount ? 1 : root.iconReveal
+                        reveal: row.index * root.columns + index < root.dockCount ? 1 : root.rowReveal(row.index)
                         renderScale: root.renderScale
                         qaDiagnostics: root.qaDiagnostics
                         qaTargetReady: root.qaTargetReady

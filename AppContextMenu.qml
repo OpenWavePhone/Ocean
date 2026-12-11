@@ -1,4 +1,5 @@
 import QtQuick
+import "Motion.js" as Motion
 
 Item {
     id: root
@@ -47,8 +48,8 @@ Item {
         opacity: root.open ? 1 : 0
         scale: root.open ? 1 : 0.92
         transformOrigin: Item.Bottom
-        Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : 140; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: root.reduceMotion ? 0 : 140; easing.type: Easing.OutCubic } }
+        Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : Motion.fast; easing.type: Easing.OutCubic } }
+        Behavior on scale { NumberAnimation { duration: root.reduceMotion ? 0 : Motion.fast; easing.type: Easing.OutCubic } }
 
         Column {
             anchors.fill: parent

@@ -5,6 +5,7 @@ import OpenWave.Shell 1.0
 import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
 import OpenWave.QuickMenu as Applets
+import "Motion.js" as Motion
 
 ApplicationWindow {
     id: root
@@ -92,6 +93,10 @@ ApplicationWindow {
     property var exitingSurface: null
     property string exitingAppId: ""
     property real exitProgress: 0
+    property rect exitTarget: Qt.rect(0, 0, 0, 0)
+    property bool exitCardRevealed: false
+    readonly property real exitFadeStart: reduceMotion ? 0 : 0.55
+    readonly property real exitOpacity: 1 - Math.max(0, Math.min(1, (exitProgress - exitFadeStart) / (1 - exitFadeStart)))
     property real dismissalGlow: 0
     property var androidItem: null
     property string androidSwitchPending: ""
@@ -1041,13 +1046,9 @@ ApplicationWindow {
                 console.warn("Ocean could not save the recent-app snapshot for " + appId)
             }
             if (slideOut) {
-                if (reduceMotion) {
-                    item.y = oceanScreen.height
-                    exitProgress = 1
-                    finishExit()
-                } else {
-                    exitAnimation.start()
-                }
+                exitTarget = exitTargetRect()
+                exitCardRevealed = false
+                exitAnimation.start()
             } else if (foregroundSurface !== item) {
                 item.visible = false
                 revealRecentCard(appId)
@@ -1058,12 +1059,43 @@ ApplicationWindow {
             completeCapture(null)
     }
 
+    function exitTargetRect() {
+        const fallback = Qt.rect(0, 0, oceanScreen.width, oceanScreen.height)
+        if (reduceMotion)
+            return fallback
+        const rect = recentGrid.cardRect(0, oceanScreen)
+        if (rect.width > 0)
+            return rect
+        return Qt.rect((oceanScreen.width - 265) / 2, 147, 265, 445)
+    }
+
+    function applyExitTransform() {
+        const item = exitingSurface
+        if (!item)
+            return
+        const progress = exitProgress
+        const rect = exitTarget
+        const targetScale = rect.width / Math.max(1, applicationLayer.width)
+        item.transformOrigin = Item.TopLeft
+        item.scale = 1 + (targetScale - 1) * progress
+        item.x = rect.x * progress
+        item.y = (rect.y + (rect.height - applicationLayer.height * targetScale) / 2) * progress
+        if (!exitCardRevealed && progress > exitFadeStart) {
+            exitCardRevealed = true
+            revealRecentCard(exitingAppId)
+        }
+    }
+
+    onExitProgressChanged: applyExitTransform()
+
     function finishExit() {
         const item = exitingSurface
         const appId = exitingAppId
         if (item && appSurfaces[appId] === item) {
             item.visible = false
+            item.x = 0
             item.y = 0
+            item.scale = 1
             revealRecentCard(appId)
         }
         exitingSurface = null
@@ -1231,24 +1263,14 @@ ApplicationWindow {
 
     ListModel { id: recentApps }
 
-    ParallelAnimation {
+    NumberAnimation {
         id: exitAnimation
-        NumberAnimation {
-            target: root.exitingSurface
-            property: "y"
-            from: 0
-            to: oceanScreen.height
-            duration: 470
-            easing.type: Easing.InCubic
-        }
-        NumberAnimation {
-            target: root
-            property: "exitProgress"
-            from: 0
-            to: 1
-            duration: 470
-            easing.type: Easing.InCubic
-        }
+        target: root
+        property: "exitProgress"
+        from: 0
+        to: 1
+        duration: Motion.duration(Motion.base, root.reduceMotion)
+        easing.type: Easing.OutCubic
         onFinished: root.finishExit()
     }
 
@@ -1396,17 +1418,21 @@ ApplicationWindow {
             opacity: root.dismissalGlow * 0.54
             visible: opacity > 0
             Behavior on opacity {
-                NumberAnimation { duration: root.reduceMotion ? 0 : 150 }
+                NumberAnimation { duration: root.reduceMotion ? 0 : Motion.fast }
             }
         }
 
         RecentAppGrid {
             id: recentGrid
             objectName: "recentApps"
+            readonly property real depth: Math.max(recentTransition.active ? recentTransition.expansion : 0,
+                                                   root.exitingSurface ? 1 - root.exitProgress : 0)
             visible: recentApps.count > 0 && !root.applicationVisible
                      && !loadingView.active && !drawerSheet.open
-                     && !recentTransition.active
-            enabled: visible
+            enabled: visible && !recentTransition.active
+            scale: root.reduceMotion ? 1 : 1 - Motion.depthScale * depth
+            opacity: 1 - Motion.depthDim * depth
+            transformOrigin: Item.Center
             x: 32
             y: 147
             width: parent.width - 64
@@ -1643,7 +1669,7 @@ ApplicationWindow {
                 }
             }
 
-            function animateTo(targetY) {
+            function animateTo(targetY, velocity) {
                 snapAnimation.stop()
                 if (root.reduceMotion) {
                     drawerSheet.y = targetY
@@ -1657,26 +1683,21 @@ ApplicationWindow {
                 var remainingDistance = Math.abs(targetY - drawerSheet.y)
                 var fraction = remainingDistance / fullDistance
 
-                snapAnimation.duration = Math.round(
-                    Math.max(
-                        160,
-                        Math.min(360, 360 * fraction)
-                    )
-                )
+                snapAnimation.duration = Motion.settleDuration(fraction, velocity || 0)
 
                 snapAnimation.start()
             }
 
-            function openDrawer() {
+            function openDrawer(velocity) {
                 open = true
-                animateTo(openY)
+                animateTo(openY, velocity)
             }
 
-            function closeDrawer() {
+            function closeDrawer(velocity) {
                 open = false
                 root.movableAppId = ""
                 appGrid.scrollToTop()
-                animateTo(closedY)
+                animateTo(closedY, velocity)
             }
 
             function toggleDrawer() {
@@ -1686,21 +1707,15 @@ ApplicationWindow {
                     openDrawer()
             }
 
-            function settle() {
+            function settle(releaseVelocityY) {
                 var travel = closedY - openY
                 var progress = (closedY - y) / travel
+                var openingVelocity = travel > 0 ? -(releaseVelocityY || 0) / travel : 0
 
-                if (open) {
-                    if (progress >= 0.70)
-                        openDrawer()
-                    else
-                        closeDrawer()
-                } else {
-                    if (progress >= 0.20)
-                        openDrawer()
-                    else
-                        closeDrawer()
-                }
+                if (Motion.projected(progress, openingVelocity) >= 0.5)
+                    openDrawer(openingVelocity)
+                else
+                    closeDrawer(-openingVelocity)
             }
 
             NumberAnimation {
@@ -1709,7 +1724,7 @@ ApplicationWindow {
                 target: drawerSheet
                 property: "y"
 
-                easing.type: Easing.OutQuart
+                easing.type: Easing.OutCubic
             }
 
             Rectangle {
@@ -1770,8 +1785,10 @@ ApplicationWindow {
                     onActiveChanged: {
                         if (handleDrag.active)
                             snapAnimation.stop()
-                        else
-                            Qt.callLater(drawerSheet.settle)
+                        else {
+                            const releaseVelocityY = handleDrag.centroid.velocity.y
+                            Qt.callLater(function() { drawerSheet.settle(releaseVelocityY) })
+                        }
                     }
                 }
 
@@ -1899,7 +1916,7 @@ ApplicationWindow {
                 GradientStop { position: 1; color: "#00ff233a" }
             }
             Behavior on opacity {
-                NumberAnimation { duration: root.reduceMotion ? 0 : 160 }
+                NumberAnimation { duration: root.reduceMotion ? 0 : Motion.fast }
             }
         }
 
@@ -1974,7 +1991,8 @@ ApplicationWindow {
                 }
                 width: applicationLayer.width / uiScale
                 height: (applicationLayer.height - topInset) / uiScale
-                opacity: loadingView.active && loadingView.handingOff
+                opacity: root.exitingSurface === clientSurface ? root.exitOpacity
+                    : loadingView.active && loadingView.handingOff
                     && root.foregroundSurface === clientSurface
                     ? loadingView.handoffProgress : 1
                 focusOnClick: true
@@ -2028,7 +2046,7 @@ ApplicationWindow {
             transform: Translate {
                 y: -root.appPan
                 Behavior on y {
-                    NumberAnimation { duration: root.reduceMotion ? 0 : 275; easing.type: Easing.OutCubic }
+                    NumberAnimation { duration: root.reduceMotion ? 0 : Motion.base; easing.type: Easing.OutCubic }
                 }
             }
         }
@@ -2211,7 +2229,7 @@ ApplicationWindow {
             visible: root.quickMenuBackend && root.quickMenuBackend.softwareBrightnessActive
             opacity: visible ? (100 - root.quickMenuBackend.brightness) / 100 * 0.65 : 0
             color: "black"
-            Behavior on opacity { NumberAnimation { duration: 150 } }
+            Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         }
 
         Rectangle {

@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
 import OpenWave.QuickMenu as Applets
+import "Motion.js" as Motion
 
 Item {
     id: menu
@@ -71,11 +72,7 @@ Item {
         settleAnimation.from = progress
         settleAnimation.to = toOpen ? 1 : 0
         const distance = Math.abs(settleAnimation.to - progress)
-        const velocity = Math.abs(releaseVelocity || 0)
-        const durationByDistance = 220 + 200 * distance
-        const durationByVelocity = velocity > 1 ? 1000 * distance / velocity : durationByDistance
-        settleAnimation.duration = Math.max(180, Math.min(420,
-            Math.round(Math.min(durationByDistance, durationByVelocity))))
+        settleAnimation.duration = Motion.settleDuration(distance, (releaseVelocity || 0) / Math.max(1, height))
         settleAnimation.start()
     }
 
@@ -215,7 +212,7 @@ Item {
                             scale: tilePress.pressed ? 0.95 : 1
                             Behavior on scale {
                                 enabled: !menu.reduceMotion
-                                NumberAnimation { duration: 120; easing.type: Easing.OutCubic }
+                                NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic }
                             }
                             Accessible.checkable: true
                             Accessible.checked: selected
@@ -256,7 +253,7 @@ Item {
                                 opacity: tile.selected ? 1 : 0
                                 Behavior on opacity {
                                     enabled: !menu.reduceMotion
-                                    NumberAnimation { duration: 220; easing.type: Easing.OutCubic }
+                                    NumberAnimation { duration: Motion.base; easing.type: Easing.OutCubic }
                                 }
                             }
                             TapHandler {
@@ -302,7 +299,7 @@ Item {
                     id: pageSnap
                     target: pager
                     property: "contentX"
-                    duration: menu.reduceMotion ? 0 : 200
+                    duration: menu.reduceMotion ? 0 : Motion.base
                     easing.type: Easing.OutCubic
                 }
 
@@ -327,6 +324,7 @@ Item {
                         height: pager.height
                         appletId: modelData.id
                         opacity: menu.revealFor(index)
+                        transform: Translate { y: menu.reduceMotion ? 0 : (1 - menu.revealFor(index)) * 14 * menu.unit }
                         interactive: menu.open && menu.progress > 0.96 && opacity > 0.96
                         reduceMotion: menu.reduceMotion
                         renderScale: menu.renderScale

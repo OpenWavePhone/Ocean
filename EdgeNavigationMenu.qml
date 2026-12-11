@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
+import "Motion.js" as Motion
 
 Item {
     id: root
@@ -31,7 +32,7 @@ Item {
     function close() { open = false }
 
     Behavior on progress {
-        NumberAnimation { duration: root.reduceMotion ? 90 : 180; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Motion.duration(Motion.base, root.reduceMotion); easing.type: Easing.OutCubic }
     }
 
     MouseArea {

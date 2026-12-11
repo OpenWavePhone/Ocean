@@ -38,6 +38,7 @@ qt_add_qml_module(appOceanLauncher
     IMPORT_PATH "${OpenWaveSDK_QML_IMPORT_PATH}"
     QML_FILES
         Main.qml
+        Motion.js
         LockScreen.qml
         PowerMenu.qml
         VolumePanel.qml

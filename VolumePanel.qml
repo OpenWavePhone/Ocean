@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
+import "Motion.js" as Motion
 
 Item {
     id: root
@@ -29,8 +30,7 @@ Item {
     }
 
     Behavior on opacity {
-        enabled: !root.reduceMotion
-        NumberAnimation { duration: 140 }
+        NumberAnimation { duration: Motion.duration(Motion.fast, root.reduceMotion) }
     }
 
     Timer {

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import "Motion.js" as Motion
 
 Item {
     id: card
@@ -30,13 +31,18 @@ Item {
     width: 265
     height: 445
     opacity: revealed ? 1 : 0
-    scale: revealed ? 1 : 0.76
+    readonly property bool pressedDown: gesture.pressed && !armed && !moved && !terminating
+    scale: (revealed || reduceMotion ? 1 : 0.94) * (pressedDown ? Motion.coverPress : 1)
     transformOrigin: Item.Center
     Behavior on opacity {
-        NumberAnimation { duration: card.reduceMotion ? 0 : 240; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic }
     }
     Behavior on scale {
-        NumberAnimation { duration: card.reduceMotion ? 0 : 360; easing.type: Easing.OutBack }
+        NumberAnimation {
+            duration: card.reduceMotion ? 0 : (card.pressedDown ? Motion.pressIn
+                : (card.revealed ? Motion.pressOut : Motion.base))
+            easing.type: Easing.OutCubic
+        }
     }
     Accessible.role: Accessible.Button
     Accessible.name: "Return to " + title
@@ -97,7 +103,7 @@ Item {
         target: visual
         property: "x"
         to: 0
-        duration: card.reduceMotion ? 0 : 220
+        duration: card.reduceMotion ? 0 : Motion.base
         easing.type: Easing.OutCubic
     }
 
@@ -108,7 +114,7 @@ Item {
             target: visual
             property: "x"
             to: card.dismissalTargetX
-            duration: card.reduceMotion ? 0 : 340
+            duration: card.reduceMotion ? 0 : Motion.slow
             easing.type: Easing.InOutCubic
         }
         onFinished: {
@@ -161,17 +167,23 @@ Item {
         }
 
         Rectangle {
-            anchors.fill: previewFrame
-            anchors.leftMargin: 7
-            anchors.topMargin: 9
+            anchors.fill: parent
+            anchors.leftMargin: 4
+            anchors.topMargin: 8
+            radius: Motion.coverRadius
             color: "#55000000"
         }
 
-        Rectangle {
+        Item {
             id: previewFrame
             anchors.fill: parent
-            color: "#606060"
-            clip: true
+            layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+            layer.effect: MultiEffect {
+                maskEnabled: true
+                maskSource: coverMask
+            }
+
+            Rectangle { anchors.fill: parent; color: "#4c565c" }
 
             Image {
                 id: previewImage
@@ -184,39 +196,50 @@ Item {
                 visible: status === Image.Ready
             }
 
-            MultiEffect {
+            Item {
                 anchors.fill: parent
-                source: previewImage
-                visible: previewImage.status === Image.Ready
-                blurEnabled: true
-                blur: 0.6
-                blurMax: 64
-                autoPaddingEnabled: false
-            }
+                visible: previewImage.status !== Image.Ready
 
-            Rectangle { anchors.fill: parent; color: "#58000000" }
+                Rectangle { anchors.fill: parent; color: "#58000000" }
 
-            IconImage {
-                source: card.iconSource
-                renderScale: card.renderScale
-                width: 130
-                height: 130
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: parent.height * 129 / 445
-            }
+                IconImage {
+                    source: card.iconSource
+                    renderScale: card.renderScale
+                    width: 130
+                    height: 130
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: parent.height * 129 / 445
+                }
 
-            Text {
-                text: card.title
-                color: "white"
-                font.family: card.fontFamily
-                font.weight: Font.Light
-                font.pixelSize: 32
-                width: parent.width - 24
-                horizontalAlignment: Text.AlignHCenter
-                elide: Text.ElideRight
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: parent.height * 279 / 445
+                Text {
+                    text: card.title
+                    color: "white"
+                    font.family: card.fontFamily
+                    font.weight: Font.Light
+                    font.pixelSize: 32
+                    width: parent.width - 24
+                    horizontalAlignment: Text.AlignHCenter
+                    elide: Text.ElideRight
+                    anchors.horizontalCenter: parent.horizontalCenter
+                    y: parent.height * 279 / 445
+                }
             }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: Motion.coverRadius
+            color: "transparent"
+            border.width: 1
+            border.color: "#33ffffff"
+        }
+
+        Item {
+            id: coverMask
+            anchors.fill: parent
+            visible: false
+            layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
+            Rectangle { anchors.fill: parent; radius: Motion.coverRadius }
         }
     }
 

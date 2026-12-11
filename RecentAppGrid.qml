@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import "Motion.js" as Motion
 
 Item {
     id: grid
@@ -23,6 +24,14 @@ Item {
     signal edgeProximity(real strength)
     signal terminationRequested(string appId, var cardItem)
 
+    function cardRect(index, target) {
+        const cell = view.itemAtIndex(index)
+        if (!cell || !cell.cardItem)
+            return Qt.rect(0, 0, 0, 0)
+        const point = cell.cardItem.mapToItem(target, 0, 0)
+        return Qt.rect(point.x, point.y, cell.cardItem.width, cell.cardItem.height)
+    }
+
     function forceLayout() { view.forceLayout() }
     function cancelFlick() { view.cancelFlick() }
     function positionViewAtIndex(index, mode) { view.positionViewAtIndex(index, mode) }
@@ -44,6 +53,13 @@ Item {
             boundsBehavior: Flickable.StopAtBounds
             clip: false
             ScrollBar.vertical: ScrollBar { }
+            displaced: Transition {
+                NumberAnimation {
+                    properties: "x,y"
+                    duration: grid.reduceMotion ? 0 : Motion.base
+                    easing.type: Easing.OutCubic
+                }
+            }
 
             delegate: Item {
                 id: cell
@@ -52,6 +68,7 @@ Item {
                 required property url iconSource
                 required property url previewUrl
                 required property bool revealed
+                readonly property Item cardItem: card
                 width: grid.cellWidth
                 height: grid.cellHeight
 

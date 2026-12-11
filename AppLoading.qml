@@ -1,4 +1,5 @@
 import QtQuick
+import "Motion.js" as Motion
 
 Item {
     id: root
@@ -119,8 +120,8 @@ Item {
         property: "progress"
         from: 0
         to: 1
-        duration: root.reduceMotion ? 0 : (root.crossfade ? 320 : 600)
-        easing.type: Easing.InOutCubic
+        duration: root.reduceMotion ? Motion.reducedFade : (root.crossfade ? Motion.base : Motion.slow)
+        easing.type: Easing.OutCubic
         onFinished: root.ready(root.appId)
     }
 
@@ -130,8 +131,8 @@ Item {
         property: "handoffProgress"
         from: 0
         to: 1
-        duration: root.reduceMotion ? 0 : 420
-        easing.type: Easing.InOutCubic
+        duration: root.reduceMotion ? Motion.reducedFade : Motion.base
+        easing.type: Easing.OutCubic
         onFinished: root.reset()
     }
 

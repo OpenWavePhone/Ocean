@@ -243,5 +243,15 @@ Item {
             tryCompare(grid, "appDragActive", false)
             compare(clicks.count, 0)
         }
+
+        function test_lower_rows_trail_the_first_row() {
+            grid.favoriteCount = 0
+            grid.apps = apps(12); wait(30)
+            grid.revealProgress = 0.4
+            verify(grid.rowReveal(0) > grid.rowReveal(1))
+            verify(grid.rowReveal(1) > grid.rowReveal(2))
+            grid.revealProgress = 1
+            compare(grid.rowReveal(3), 1)
+        }
     }
 }

@@ -1,4 +1,5 @@
 import QtQuick
+import "Motion.js" as Motion
 
 Item {
     id: root
@@ -36,26 +37,34 @@ Item {
     width: 115
     height: 163
     enabled: reveal > 0.5
-    scale: pressed ? 0.9 : 1
-    opacity: (launching ? 0 : dragging ? 0.3 : (pressed ? 0.7 : 1)) * reveal
-    transform: Scale {
-        origin.x: root.width / 2
-        origin.y: root.height / 2
-        xScale: root.pulse
-        yScale: root.pulse
-    }
+    scale: pressed ? Motion.pressScale : 1
+    opacity: (launching ? 0 : dragging ? 0.3 : 1) * reveal
+    transform: [
+        Scale {
+            origin.x: root.width / 2
+            origin.y: root.height / 2
+            xScale: root.pulse
+            yScale: root.pulse
+        },
+        Scale {
+            origin.x: root.width / 2
+            origin.y: root.height / 2
+            xScale: 0.88 + 0.12 * root.reveal
+            yScale: 0.88 + 0.12 * root.reveal
+        }
+    ]
     SequentialAnimation {
         running: root.movable
         loops: Animation.Infinite
         onRunningChanged: if (!running) root.pulse = 1
-        NumberAnimation { target: root; property: "pulse"; to: 1.12; duration: 420; easing.type: Easing.InOutSine }
-        NumberAnimation { target: root; property: "pulse"; to: 1; duration: 420; easing.type: Easing.InOutSine }
+        NumberAnimation { target: root; property: "pulse"; to: 1.12; duration: Motion.pulse; easing.type: Easing.InOutSine }
+        NumberAnimation { target: root; property: "pulse"; to: 1; duration: Motion.pulse; easing.type: Easing.InOutSine }
     }
     Behavior on scale {
-        NumberAnimation { duration: 110; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root.pressed ? Motion.pressIn : Motion.pressOut; easing.type: Easing.OutCubic }
     }
     Behavior on opacity {
-        NumberAnimation { duration: 130; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic }
     }
     Accessible.role: Accessible.Button
     Accessible.name: title
@@ -149,7 +158,7 @@ Item {
         radius: 28
         color: "white"
         opacity: root.movable ? 0.18 : 0
-        Behavior on opacity { NumberAnimation { duration: 120 } }
+        Behavior on opacity { NumberAnimation { duration: Motion.fast } }
         z: -1
     }
 

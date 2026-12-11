@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
+import "Motion.js" as Motion
 
 FocusScope {
     id: root
@@ -102,7 +103,7 @@ FocusScope {
     Behavior on level {
         enabled: root.open && !root.dragging && !root.reduceMotion
         NumberAnimation {
-            duration: 420
+            duration: Motion.slow + 60
             easing.type: Easing.BezierSpline
             easing.bezierCurve: [0.22, 0.8, 0.3, 1, 1, 1]
         }

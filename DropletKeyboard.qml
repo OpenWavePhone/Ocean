@@ -1,6 +1,7 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Shapes
+import "Motion.js" as Motion
 
 Item {
     id: root
@@ -315,7 +316,7 @@ Item {
     Timer {
         id: layerSwitch
         property string next: "abc"
-        interval: root.reduceMotion ? 0 : 70
+        interval: root.reduceMotion ? 0 : Motion.pressIn
         onTriggered: root.page = next
     }
 
@@ -323,7 +324,7 @@ Item {
         objectName: "dropletBackground"
         anchors.fill: parent
         color: root.baseColor
-        Behavior on color { ColorAnimation { duration: root.reduceMotion ? 0 : 200 } }
+        Behavior on color { ColorAnimation { duration: root.reduceMotion ? 0 : Motion.base } }
     }
 
     Repeater {
@@ -390,7 +391,7 @@ Item {
                     font.pixelSize: keyItem.key.size || 40
                     textFormat: Text.PlainText
                     opacity: layerSwitch.running && keyItem.key.type === "char" ? 0 : 1
-                    Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : 70 } }
+                    Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : Motion.pressIn } }
                 }
                 Rectangle {
                     visible: keyItem.shifted && root.shift === 2
@@ -443,10 +444,10 @@ Item {
             origin.y: droplet.shape ? droplet.shape.cy : 0
             xScale: droplet.shown ? 1 : 0.35
             yScale: droplet.shown ? 1 : 0.2
-            Behavior on xScale { NumberAnimation { duration: root.reduceMotion ? 0 : droplet.shown ? 60 : 120; easing.type: Easing.OutCubic } }
-            Behavior on yScale { NumberAnimation { duration: root.reduceMotion ? 0 : droplet.shown ? 60 : 120; easing.type: Easing.OutCubic } }
+            Behavior on xScale { NumberAnimation { duration: root.reduceMotion ? 0 : droplet.shown ? Motion.pressIn : Motion.fast; easing.type: Easing.OutCubic } }
+            Behavior on yScale { NumberAnimation { duration: root.reduceMotion ? 0 : droplet.shown ? Motion.pressIn : Motion.fast; easing.type: Easing.OutCubic } }
         }
-        Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : droplet.shown ? 40 : 90 } }
+        Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : droplet.shown ? Motion.pressIn : Motion.fast } }
 
         Shape {
             anchors.fill: parent

@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Effects
+import "Motion.js" as Motion
 
 FocusScope {
     id: root
@@ -102,9 +103,12 @@ FocusScope {
             id: lockContent
             anchors.fill: parent
 
+            readonly property real clockShift: root.reduceMotion ? 0 : root.revealProgress * root.height * 0.5
+
             Text {
                 id: clockText
                 objectName: "lockClock"
+                transform: Translate { y: lockContent.clockShift }
                 x: root.safeLeft + 30 * root.unit
                 y: 187.5 * root.unit - baselineOffset
                 text: root.timeParts[0] || ""
@@ -119,6 +123,7 @@ FocusScope {
                 anchors.left: clockText.right
                 anchors.leftMargin: 10 * root.unit
                 anchors.baseline: clockText.baseline
+                transform: Translate { y: lockContent.clockShift }
                 visible: !root.screenOff
                 text: root.timeParts[1] || ""
                 color: root.ink
@@ -385,8 +390,7 @@ FocusScope {
         returnAnimation.stop()
         revealAnimation.from = revealProgress
         const remaining = 1 - revealAnimation.from
-        const velocityBoost = Math.min(60, Math.max(0, -root.unlockReleaseVelocityY / 30))
-        revealAnimation.duration = Math.max(180, Math.min(300, 180 + remaining * 120 - velocityBoost))
+        revealAnimation.duration = Motion.settleDuration(remaining, -root.unlockReleaseVelocityY / Math.max(1, root.height))
         revealAnimation.start()
     }
 
@@ -428,7 +432,7 @@ FocusScope {
         target: root
         property: "revealProgress"
         to: 0
-        duration: root.reduceMotion ? 0 : 220
+        duration: Motion.duration(Motion.base, root.reduceMotion)
         easing.type: Easing.OutCubic
     }
 
@@ -437,7 +441,7 @@ FocusScope {
         target: root
         property: "revealProgress"
         to: 1
-        duration: root.reduceMotion ? 180 : 240
+        duration: Motion.duration(Motion.base, root.reduceMotion)
         easing.type: Easing.OutCubic
         onFinished: root.finishUnlock()
     }
@@ -447,7 +451,7 @@ FocusScope {
         target: root
         property: "revealProgress"
         to: 0
-        duration: root.reduceMotion ? 120 : 240
+        duration: Motion.duration(Motion.base, root.reduceMotion)
         easing.type: Easing.OutCubic
         onFinished: {
             root.unlocking = false

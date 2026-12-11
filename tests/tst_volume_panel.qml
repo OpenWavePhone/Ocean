@@ -38,7 +38,7 @@ Item {
 
         function test_shows_then_hides_itself() {
             panel.show()
-            verify(panel.visible)
+            tryCompare(panel, "visible", true, 1000)
             tryCompare(panel, "visible", false, 4000)
         }
     }

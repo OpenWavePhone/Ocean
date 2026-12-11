@@ -3,6 +3,7 @@ import QtQuick.Controls
 import OpenWave.Controls 1.0
 import OpenWave.Theme 1.0
 import OpenWave.Fonts 1.0
+import "Motion.js" as Motion
 
 WRComboBox {
     id: control
@@ -55,11 +56,11 @@ WRComboBox {
         background: Item {}
         enter: Transition {
             NumberAnimation { target: control; property: "reveal"; from: 0; to: 1
-                duration: control.reduceMotion ? 0 : 180; easing.type: Easing.OutCubic }
+                duration: control.reduceMotion ? 0 : Motion.base; easing.type: Easing.OutCubic }
         }
         exit: Transition {
             NumberAnimation { target: control; property: "reveal"; to: 0
-                duration: control.reduceMotion ? 0 : 140; easing.type: Easing.InCubic }
+                duration: control.reduceMotion ? 0 : Motion.fast; easing.type: Easing.InCubic }
         }
         contentItem: Item {
             clip: true

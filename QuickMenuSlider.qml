@@ -1,5 +1,6 @@
 import QtQuick
 import OpenWave.QuickMenu as Applets
+import "Motion.js" as Motion
 
 Item {
     id: control
@@ -25,7 +26,7 @@ Item {
     onValueChanged: if (!dragging) displayedValue = value
     Behavior on displayedValue {
         enabled: !dragging && !reduceMotion
-        NumberAnimation { duration: 170; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: Motion.base; easing.type: Easing.OutCubic }
     }
 
     width: 655

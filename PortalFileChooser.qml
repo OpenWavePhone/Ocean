@@ -2,6 +2,7 @@ import QtQuick
 import OpenWave.Fonts 1.0
 import OpenWave.Theme 1.0
 import QtQuick.Controls
+import "Motion.js" as Motion
 
 Item {
     id: chooser
@@ -140,13 +141,13 @@ Item {
         NumberAnimation {
             target: navigationContent
             property: "opacity"
-            from: 0; to: 1; duration: 220
+            from: 0; to: 1; duration: Motion.base
             easing.type: Easing.InOutQuad
         }
         NumberAnimation {
             target: previousContent
             property: "opacity"
-            from: 1; to: 0; duration: 220
+            from: 1; to: 0; duration: Motion.base
             easing.type: Easing.InOutQuad
         }
         onFinished: chooser.resetNavigation()
@@ -585,7 +586,7 @@ Item {
             id: menu
             objectName: "portalActionsMenu"
             property real reveal: chooser.menuOpen ? 1 : 0
-            Behavior on reveal { NumberAnimation { duration: 250; easing.type: Easing.OutCubic } }
+            Behavior on reveal { NumberAnimation { duration: Motion.base; easing.type: Easing.OutCubic } }
             visible: chooser.menuOpen || reveal > 0.001
             enabled: chooser.menuOpen && reveal > 0.95
             x: panel.width - width - 98; y: 70; width: 317
