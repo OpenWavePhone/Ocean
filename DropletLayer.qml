@@ -11,9 +11,11 @@ Item {
     property real reveal: 0
     property real surfaceScale: 1
     property real surfaceTop: 0
+    property bool external: false
+    property real externalHeight: 0
     readonly property real keyboardFit: height > 0 ? Math.min(1, height * 0.5 / keyboard.height) : 1
-    readonly property real keyboardHeight: keyboard.height * keyboardFit
-    readonly property real coverage: keyboardHeight * reveal
+    readonly property real keyboardHeight: external ? externalHeight : keyboard.height * keyboardFit
+    readonly property real coverage: external ? externalHeight : keyboardHeight * reveal
     readonly property bool wanted: input !== null && input.open && allowed
 
     function accentPermille() {
@@ -71,8 +73,8 @@ Item {
         y: layer.height - layer.coverage
         scale: layer.keyboardFit
         transformOrigin: Item.TopLeft
-        visible: layer.reveal > 0
-        enabled: layer.wanted
+        visible: layer.reveal > 0 && !layer.external
+        enabled: layer.wanted && !layer.external
         hue: Applets.Appearance.accent.hslHue
         saturation: Applets.Appearance.accent.hslSaturation
         numeric: layer.input ? layer.input.numeric : false

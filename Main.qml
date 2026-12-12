@@ -83,6 +83,11 @@ ApplicationWindow {
     property real appPan: 0
     readonly property var dropletSurface: dropletInput && dropletInput.open && applicationVisible
         && foregroundSurface && dropletInput.field === foregroundSurface ? foregroundSurface : null
+    function publishKeyboardAccent() {
+        const accent = Applets.Appearance.accent
+        inputMethodServer.publishState(accent.hslHue, accent.hslSaturation, oceanScreen.width, oceanScreen.height)
+    }
+
     function updateAppPan() {
         let pan = 0
         const item = dropletSurface
@@ -112,6 +117,10 @@ ApplicationWindow {
         target: root.dropletInput
         ignoreUnknownSignals: true
         function onCursorChanged() { root.updateAppPan() }
+    }
+    Connections {
+        target: dropletLayer
+        function onKeyboardHeightChanged() { root.updateAppPan() }
     }
 
     property var appController: null
@@ -1371,6 +1380,11 @@ ApplicationWindow {
         FractionalScaleManager { id: fractionalScale }
         TextInputManager {}
         TextInputManagerV3 {}
+        InputMethodServer { id: inputMethodServer }
+        LayerShellServer {
+            id: layerShell
+            outputSize: Qt.size(Math.round(oceanScreen.width), Math.round(oceanScreen.height))
+        }
         XdgShell {
             onToplevelCreated: (toplevel, xdgSurface) =>
                 root.attachApplication(xdgSurface, toplevel)
@@ -2192,10 +2206,40 @@ ApplicationWindow {
             anchors.fill: parent
             z: 135
             input: root.dropletInput
+            external: inputMethodServer.connected
+            externalHeight: layerShell.exclusiveBottom
             allowed: !root.sessionLocked && quickMenu.progress === 0
             reduceMotion: root.reduceMotion
             surfaceScale: root.dropletSurface ? root.dropletSurface.uiScale : 1
             surfaceTop: root.dropletSurface ? root.dropletSurface.topInset : 0
+        }
+        Connections {
+            target: Applets.Appearance
+            function onChanged() { root.publishKeyboardAccent() }
+        }
+        Connections {
+            target: inputMethodServer
+            function onConnectedChanged() { root.publishKeyboardAccent() }
+        }
+        Connections {
+            target: layerShell
+            function onOutputSizeChanged() { root.publishKeyboardAccent() }
+        }
+
+        Repeater {
+            model: layerShell.surfaces
+            delegate: WaylandQuickItem {
+                id: layerItem
+                required property var modelData
+                readonly property var layerStack: [5, 15, 80, 280]
+                surface: modelData ? modelData.surface : null
+                visible: modelData ? modelData.mapped : false
+                x: modelData ? modelData.geometry.x : 0
+                y: modelData ? modelData.geometry.y : 0
+                z: modelData ? layerStack[modelData.layer] : 0
+                focusOnClick: modelData ? modelData.keyboardInteractivity !== 0 : false
+                inputEventsEnabled: true
+            }
         }
 
         Item {

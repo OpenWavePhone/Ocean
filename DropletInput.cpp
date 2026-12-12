@@ -88,6 +88,9 @@ void DropletInput::update(Qt::InputMethodQueries queries)
         if (cursor != m_cursor)
             emit cursorChanged();
     }
+    if (queries & (Qt::ImEnabled | Qt::ImHints | Qt::ImSurroundingText | Qt::ImCursorPosition
+                   | Qt::ImAnchorPosition))
+        emit stateChanged();
     if (queries & (Qt::ImEnabled | Qt::ImCursorRectangle))
         evaluate();
 }
@@ -134,6 +137,42 @@ void DropletInput::press(int key)
     QCoreApplication::sendEvent(target, &up);
 }
 
+QString DropletInput::surroundingText(int *cursor, int *anchor) const
+{
+    if (cursor)
+        *cursor = 0;
+    if (anchor)
+        *anchor = 0;
+    if (!m_focus || !accepts())
+        return QString();
+    QInputMethodQueryEvent query(Qt::ImSurroundingText | Qt::ImCursorPosition | Qt::ImAnchorPosition);
+    QCoreApplication::sendEvent(m_focus, &query);
+    if (cursor)
+        *cursor = query.value(Qt::ImCursorPosition).toInt();
+    if (anchor)
+        *anchor = query.value(Qt::ImAnchorPosition).toInt();
+    return query.value(Qt::ImSurroundingText).toString();
+}
+
+void DropletInput::preedit(const QString &text)
+{
+    if (!m_focus || !accepts())
+        return;
+    QList<QInputMethodEvent::Attribute> attributes;
+    attributes.append(QInputMethodEvent::Attribute(QInputMethodEvent::Cursor, text.size(), 1));
+    QInputMethodEvent event(text, attributes);
+    QCoreApplication::sendEvent(m_focus, &event);
+}
+
+void DropletInput::deleteSurrounding(int index, int length)
+{
+    if (!m_focus || length <= 0 || !accepts())
+        return;
+    QInputMethodEvent event;
+    event.setCommitString(QString(), index, length);
+    QCoreApplication::sendEvent(m_focus, &event);
+}
+
 void DropletInput::dismiss()
 {
     request(false);
@@ -160,6 +199,7 @@ void DropletInput::inspect()
 {
     if (!m_focus) {
         m_numeric = false;
+        m_hints = Qt::ImhNone;
         m_cursor = QRectF();
         return;
     }
@@ -168,6 +208,7 @@ void DropletInput::inspect()
     if (!query.value(Qt::ImEnabled).toBool())
         return;
     const auto hints = Qt::InputMethodHints(query.value(Qt::ImHints).toInt());
+    m_hints = hints;
     m_numeric = hints & (Qt::ImhDigitsOnly | Qt::ImhFormattedNumbersOnly
                          | Qt::ImhDialableCharactersOnly | Qt::ImhPreferNumbers);
     const QRectF cursor = query.value(Qt::ImCursorRectangle).toRectF();

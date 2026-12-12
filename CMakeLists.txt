@@ -18,7 +18,7 @@ if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/importedcontent/CMakeLists.txt")
 endif()
 
 qt_add_executable(appOceanLauncher main.cpp AppController.cpp AppController.h AndroidSurface.h LockController.cpp LockController.h PageEdgeColor.cpp PageEdgeColor.h
-    FractionalScale.cpp FractionalScale.h PortalFileChooserBackend.cpp PortalFileChooserBackend.h PowerController.cpp PowerController.h AppearanceApplier.cpp AppearanceApplier.h UninstallController.cpp UninstallController.h
+    FractionalScale.cpp FractionalScale.h InputMethodServer.cpp InputMethodServer.h LayerShellServer.cpp LayerShellServer.h PortalFileChooserBackend.cpp PortalFileChooserBackend.h PowerController.cpp PowerController.h AppearanceApplier.cpp AppearanceApplier.h UninstallController.cpp UninstallController.h
     ../OceanFiles/FilesBackend.cpp ../OceanFiles/FilesBackend.h
     DropletInput.cpp DropletInput.h DropletBridge.cpp DropletBridge.h
     PhoneKeys.cpp PhoneKeys.h Screenshots.cpp Screenshots.h
@@ -28,7 +28,9 @@ qt_add_executable(appOceanLauncher main.cpp AppController.cpp AppController.h An
 target_compile_definitions(appOceanLauncher PRIVATE QT_STATICPLUGIN)
 
 qt6_generate_wayland_protocol_server_sources(appOceanLauncher
-    FILES "${CMAKE_SYSROOT}/usr/share/wayland-protocols/staging/fractional-scale/fractional-scale-v1.xml")
+    FILES "${CMAKE_SYSROOT}/usr/share/wayland-protocols/staging/fractional-scale/fractional-scale-v1.xml"
+          "${CMAKE_SYSROOT}/usr/share/wayland-protocols/unstable/input-method/input-method-unstable-v1.xml"
+          "${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-layer-shell-unstable-v1.xml")
 
 set(PHOTO_CHOOSER_QML "${CMAKE_CURRENT_LIST_DIR}/PhotoChooser.qml")
 set_source_files_properties("${PHOTO_CHOOSER_QML}" PROPERTIES QT_RESOURCE_ALIAS "PhotoChooser.qml")

@@ -26,6 +26,10 @@ public:
     QQuickItem *field() const;
     QRectF cursor() const { return m_cursor; }
     QRectF keyboardRect() const { return m_open ? m_keyboard : QRectF(); }
+    Qt::InputMethodHints hints() const { return m_hints; }
+    QString surroundingText(int *cursor, int *anchor) const;
+    void preedit(const QString &text);
+    void deleteSurrounding(int index, int length);
 
     void setFocusObject(QObject *object);
     void update(Qt::InputMethodQueries queries);
@@ -42,6 +46,7 @@ signals:
     void fieldChanged();
     void cursorChanged();
     void keyboardRectChanged();
+    void stateChanged();
 
 private:
     explicit DropletInput(QObject *parent = nullptr);
@@ -54,6 +59,7 @@ private:
     QTimer m_release;
     QRectF m_cursor;
     QRectF m_keyboard;
+    Qt::InputMethodHints m_hints;
     bool m_wanted = false;
     bool m_open = false;
     bool m_numeric = false;

@@ -23,6 +23,8 @@
 #include "UninstallController.h"
 #include "PageEdgeColor.h"
 #include "FractionalScale.h"
+#include "InputMethodServer.h"
+#include "LayerShellServer.h"
 #include <OpenWave/QuickMenuBackend.h>
 #include "QuickMenuSystem.h"
 #include "PortalFileChooserBackend.h"
@@ -146,6 +148,9 @@ int main(int argc, char *argv[])
     QQmlApplicationEngine engine;
     qmlRegisterType<PageEdgeColor>("OpenWave.Shell", 1, 0, "PageEdgeColor");
     qmlRegisterType<FractionalScaleManagerQuickExtension>("OpenWave.Shell", 1, 0, "FractionalScaleManager");
+    qmlRegisterType<InputMethodServerQuickExtension>("OpenWave.Shell", 1, 0, "InputMethodServer");
+    qmlRegisterType<LayerShellServerQuickExtension>("OpenWave.Shell", 1, 0, "LayerShellServer");
+    qmlRegisterUncreatableType<LayerSurface>("OpenWave.Shell", 1, 0, "LayerSurface", QStringLiteral("created by the layer shell"));
     qmlRegisterType<QWaylandViewporterQuickExtension>("OpenWave.Shell", 1, 0, "Viewporter");
     engine.rootContext()->setContextProperty(QStringLiteral("Wallpaper"), &wallpaper);
     engine.rootContext()->setContextProperty(QStringLiteral("AppearanceApplier"), &appearanceApplier);
