@@ -15,6 +15,8 @@ IconImage {
 
     source: {
         const base = indicator.assetBase + kind + "/"
+        if (kind === "ethernet")
+            return base + (connected ? "connected" : "connecting") + ".svg"
         if (!connected)
             return base + "0bar.svg"
         const name = level === segmentCount ? "fullbar" : level + "bar"

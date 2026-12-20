@@ -10,8 +10,10 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QProcess>
 #include <QSettings>
 #include <QTimer>
+#include <QUrl>
 #include <QDebug>
 #include <cstdio>
 #include <sys/stat.h>
@@ -21,6 +23,11 @@ AppController::AppController(QObject *parent)
     : QObject(parent), m_client(this), m_preferencesPath(openwavePreferencesPath())
 {
     watchPreferences();
+    m_entriesTimer.setSingleShot(true);
+    m_entriesTimer.setInterval(200);
+    connect(&m_entriesTimer, &QTimer::timeout, this, &AppController::refreshRegistry);
+    connect(&m_entriesWatcher, &QFileSystemWatcher::directoryChanged, this,
+            [this](const QString &) { m_entriesTimer.start(); });
     const auto schedulePreferenceCheck = [this] {
         QTimer::singleShot(40, this, &AppController::watchPreferences);
     };
@@ -37,6 +44,7 @@ AppController::AppController(QObject *parent)
         else {
             if (!m_externalAppId.isEmpty()) emit launchFinished(m_externalAppId, QStringLiteral("The application manager restarted."));
             m_externalAppId.clear(); m_externalTicket.clear(); m_terminating.clear();
+            m_ownLaunches.clear();
             const QStringList old = m_processIds.keys();
             m_processIds.clear(); m_pidApps.clear();
             for (const auto &id : old) {
@@ -74,6 +82,8 @@ AppController::AppController(QObject *parent)
         else if (openwaveAndroidApplicationIdPrefix(id)) setAndroidLaunch(id);
         emit runningAppsChanged(); emit showExistingApp(id);
     });
+    connect(&m_client, &ApplicationsClient::androidInputChanged, this, &AppController::androidInputChanged);
+    connect(&m_client, &ApplicationsClient::androidBackHome, this, &AppController::androidBackHome);
     connect(&m_client, &ApplicationsClient::androidForegroundChanged, this,
         [this](const QString &id, const QStringList &order) {
         if (m_androidForegroundKnown && m_androidForeground == id && m_androidOrder == order) return;
@@ -83,7 +93,11 @@ AppController::AppController(QObject *parent)
     });
     connect(&m_client, &ApplicationsClient::operationFailed, this, &AppController::launchFinished);
     connect(&m_client, &ApplicationsClient::launchRequested, this,
-        [this](const QString &ticket, const QString &id, const QStringList &) {
+        [this](const QString &ticket, const QString &id, const QStringList &arguments) {
+            if (arguments.isEmpty() && m_ownLaunches.contains(id)) {
+                commitLaunch(ticket, m_ownLaunches.take(id));
+                return;
+            }
             const QString target = launchTarget(id).isEmpty() ? id : launchTarget(id);
             m_externalAppId = target; m_externalTicket = ticket; emit externalLaunchRequested(target);
         });
@@ -153,13 +167,14 @@ void AppController::announceSessionReady()
     });
 }
 
-void AppController::setKeyboardColour(int hue, int saturation)
+void AppController::Back_Home()
 {
-    if (!m_registered) return;
-    m_client.call("SetKeyboardColour", {QString::number(qBound(0, hue, 1000)), QString::number(qBound(0, saturation, 1000))},
-        [](const QVariantList &, const QString &error) {
-            if (!error.isEmpty()) qWarning() << "Ocean keyboard colour was not accepted:" << error;
-        });
+    emit backHomeRequested();
+}
+
+void AppController::sendAndroidInput(const QString &action, const QString &value)
+{
+    m_client.call("SendAndroidInput", {action, value}, [](const QVariantList &, const QString &) {});
 }
 
 void AppController::registerShell()
@@ -204,8 +219,20 @@ void AppController::refreshRegistry()
             return;
         }
         m_registryRetryDelayMs = 1000;
-        QStringList installed; QVariantMap artwork, infoById;
+        QStringList installed, shown; QVariantMap artwork, infoById;
         const auto entries = values.value(0).toList();
+        QHash<QString, QString> sandboxed;
+        for (const auto &value : entries) {
+            const auto info = value.toMap();
+            if (info.value("kind").toString() == QStringLiteral("linux"))
+                sandboxed.insert(info.value("desktopId").toString(), info.value("appId").toString());
+        }
+        m_entries.clear();
+        for (auto entry : oceanDesktopEntries(oceanApplicationDirectories(QDir::homePath()))) {
+            if (entry.appId.isEmpty()) entry.appId = sandboxed.value(entry.desktopId);
+            if (!entry.appId.isEmpty() && !m_entries.contains(entry.appId)) m_entries.insert(entry.appId, entry);
+        }
+        watchEntries();
         for (const auto &value : entries) {
             const auto info = value.toMap(); const QString id = info.value("appId").toString();
             const bool launchable = oceanLaunchableApplication(info);
@@ -217,7 +244,15 @@ void AppController::refreshRegistry()
                                   << "owner=" << info.value("owner").toUInt();
             if (!launchable) continue;
             installed.append(id);
-            artwork.insert(id, QStringList{info.value("name").toString(), info.value("icon").toString()});
+            QString name = info.value("name").toString(), icon = info.value("icon").toString();
+            const auto entry = m_entries.constFind(id);
+            if (entry != m_entries.constEnd()) {
+                shown.append(id);
+                name = entry->name;
+                if (QDir::isAbsolutePath(entry->icon) && QFileInfo(entry->icon).isReadable())
+                    icon = QUrl::fromLocalFile(entry->icon).toString();
+            }
+            artwork.insert(id, QStringList{name, icon});
             infoById.insert(id, info);
         }
         installed.sort(); m_installedApps = installed; m_appArtwork = artwork; m_appInfo = infoById;
@@ -229,9 +264,10 @@ void AppController::refreshRegistry()
         for (auto &id : favorites) id = openwaveCanonicalApplicationId(id);
         for (auto &id : unpinned) id = openwaveCanonicalApplicationId(id);
         m_favoriteApps.clear(); m_unpinnedApps.clear();
-        for (const auto &id : favorites) if (installed.contains(id) && !m_favoriteApps.contains(id)) m_favoriteApps.append(id);
-        for (const auto &id : unpinned) if (installed.contains(id) && !m_favoriteApps.contains(id) && !m_unpinnedApps.contains(id)) m_unpinnedApps.append(id);
-        for (const auto &id : installed) if (!m_favoriteApps.contains(id) && !m_unpinnedApps.contains(id)) m_unpinnedApps.append(id);
+        shown = oceanSortedByName(shown, artwork);
+        for (const auto &id : favorites) if (shown.contains(id) && !m_favoriteApps.contains(id)) m_favoriteApps.append(id);
+        for (const auto &id : unpinned) if (shown.contains(id) && !m_favoriteApps.contains(id) && !m_unpinnedApps.contains(id)) m_unpinnedApps.append(id);
+        for (const auto &id : shown) if (!m_favoriteApps.contains(id) && !m_unpinnedApps.contains(id)) m_unpinnedApps.append(id);
         fillDock(m_favoriteApps, m_unpinnedApps);
         if (qEnvironmentVariable("OPENWAVE_QA_GRAPHICS") == QStringLiteral("1"))
             std::fprintf(stderr, "OCEAN_QA AppController model decoded=%lld launchable=%lld favorites=%lld unpinned=%lld artwork=%lld\n",
@@ -414,7 +450,13 @@ void AppController::launch(const QString &id)
     const QString alias = m_launchAliases.take(id);
     if (qEnvironmentVariable("OPENWAVE_QA_GRAPHICS") == QStringLiteral("1"))
         qInfo().noquote() << "OCEAN_QA AppController launch-request appId=" << id << "via=" << (alias.isEmpty() ? id : alias);
-    m_client.launch(alias.isEmpty() ? id : alias, {}, [this, id](const QVariantList &values, const QString &error) {
+    const QString requested = alias.isEmpty() ? id : alias;
+    const auto entry = m_entries.constFind(requested);
+    if (entry != m_entries.constEnd()) {
+        runEntry(*entry, id);
+        return;
+    }
+    m_client.launch(requested, {}, [this, id](const QVariantList &values, const QString &error) {
         if (qEnvironmentVariable("OPENWAVE_QA_GRAPHICS") == QStringLiteral("1"))
             qInfo().noquote() << "OCEAN_QA launch-result appId=" << id
                               << "pid=" << values.value(0).toUInt()
@@ -431,6 +473,10 @@ void AppController::launchExternalApp(const QString &id)
     if (id != m_externalAppId || m_externalTicket.isEmpty()) return;
     if (openwaveAndroidApplicationIdPrefix(id)) setAndroidLaunch(id);
     const QString ticket = m_externalTicket; m_externalAppId.clear(); m_externalTicket.clear();
+    commitLaunch(ticket, id);
+}
+void AppController::commitLaunch(const QString &ticket, const QString &id)
+{
     m_client.call("CommitLaunch", {ticket}, [this, id](const QVariantList &values, const QString &error) {
         if (qEnvironmentVariable("OPENWAVE_QA_GRAPHICS") == QStringLiteral("1"))
             qInfo().noquote() << "OCEAN_QA launch-commit appId=" << id
@@ -438,10 +484,41 @@ void AppController::launchExternalApp(const QString &id)
                               << "error=" << (error.isEmpty() ? QStringLiteral("none") : error);
         if (!error.isEmpty()) emit launchFinished(id, error);
         else {
-            const qint64 pid = values.value(0).toUInt(); m_processIds.insert(id, pid); m_pidApps.insert(pid, id);
+            const qint64 pid = values.value(0).toUInt();
+            if (!pid) return;
+            m_processIds.insert(id, pid); m_pidApps.insert(pid, id);
             emit runningAppsChanged();
         }
     });
+}
+void AppController::runEntry(const OceanDesktopEntry &entry, const QString &id)
+{
+    const QString requested = entry.appId;
+    if (m_ownLaunches.contains(requested)) return;
+    m_ownLaunches.insert(requested, id);
+    auto *process = new QProcess(this);
+    process->setStandardOutputFile(QProcess::nullDevice());
+    const auto failed = [this, process, requested, id] {
+        const QString error = QString::fromUtf8(process->readAllStandardError()).trimmed()
+            .section(QLatin1Char('\n'), -1);
+        process->deleteLater();
+        m_ownLaunches.remove(requested);
+        emit launchFinished(id, error.isEmpty() ? tr("The app could not be started.") : error);
+    };
+    connect(process, &QProcess::finished, this, [process, failed](int code, QProcess::ExitStatus status) {
+        if (status == QProcess::NormalExit && code == 0) process->deleteLater();
+        else failed();
+    });
+    connect(process, &QProcess::errorOccurred, this, [failed](QProcess::ProcessError error) {
+        if (error == QProcess::FailedToStart) failed();
+    });
+    process->start(entry.program, {requested});
+}
+void AppController::watchEntries()
+{
+    for (const QString &directory : oceanApplicationDirectories(QDir::homePath()))
+        if (QDir(directory).exists() && !m_entriesWatcher.directories().contains(directory))
+            m_entriesWatcher.addPath(directory);
 }
 void AppController::launchWindowless(const QString &id)
 {

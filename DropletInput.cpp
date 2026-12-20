@@ -61,7 +61,41 @@ DropletInput::DropletInput(QObject *parent)
 
 QQuickItem *DropletInput::field() const
 {
-    return qobject_cast<QQuickItem *>(m_focus.data());
+    return m_remote ? nullptr : qobject_cast<QQuickItem *>(m_focus.data());
+}
+
+Qt::InputMethodHints DropletInput::hints() const
+{
+    if (!m_remote)
+        return m_hints;
+    Qt::InputMethodHints hints = Qt::ImhNoAutoUppercase | Qt::ImhNoPredictiveText;
+    if (m_remoteNumeric)
+        hints |= Qt::ImhDigitsOnly;
+    if (m_remoteSecret)
+        hints |= Qt::ImhHiddenText | Qt::ImhSensitiveData;
+    return hints;
+}
+
+void DropletInput::setRemoteField(bool active, bool numeric, bool secret)
+{
+    if (!active) {
+        if (!m_remote)
+            return;
+        m_remote = false;
+        m_wanted = false;
+        apply(false);
+        emit fieldChanged();
+        return;
+    }
+    m_release.stop();
+    const bool changed = !m_remote || m_remoteNumeric != numeric || m_remoteSecret != secret;
+    m_remote = true;
+    m_remoteNumeric = numeric;
+    m_remoteSecret = secret;
+    m_wanted = true;
+    apply(true);
+    if (changed)
+        emit fieldChanged();
 }
 
 void DropletInput::setFocusObject(QObject *object)
@@ -97,6 +131,8 @@ void DropletInput::update(Qt::InputMethodQueries queries)
 
 void DropletInput::request(bool wanted)
 {
+    if (m_remote)
+        return;
     m_wanted = wanted;
     if (!wanted) {
         m_release.stop();
@@ -110,6 +146,8 @@ void DropletInput::request(bool wanted)
 
 void DropletInput::release()
 {
+    if (m_remote)
+        return;
     m_wanted = false;
     if (m_open)
         m_release.start();
@@ -117,6 +155,11 @@ void DropletInput::release()
 
 void DropletInput::commit(const QString &text)
 {
+    if (m_remote) {
+        if (!text.isEmpty())
+            emit remoteCommit(text);
+        return;
+    }
     if (!m_focus || text.isEmpty() || !accepts())
         return;
     QInputMethodEvent event;
@@ -126,6 +169,10 @@ void DropletInput::commit(const QString &text)
 
 void DropletInput::press(int key)
 {
+    if (m_remote) {
+        emit remoteKey(key);
+        return;
+    }
     if (!m_focus || !accepts())
         return;
     QPointer<QObject> target = m_focus;
@@ -143,7 +190,7 @@ QString DropletInput::surroundingText(int *cursor, int *anchor) const
         *cursor = 0;
     if (anchor)
         *anchor = 0;
-    if (!m_focus || !accepts())
+    if (m_remote || !m_focus || !accepts())
         return QString();
     QInputMethodQueryEvent query(Qt::ImSurroundingText | Qt::ImCursorPosition | Qt::ImAnchorPosition);
     QCoreApplication::sendEvent(m_focus, &query);
@@ -156,6 +203,10 @@ QString DropletInput::surroundingText(int *cursor, int *anchor) const
 
 void DropletInput::preedit(const QString &text)
 {
+    if (m_remote) {
+        emit remotePreedit(text);
+        return;
+    }
     if (!m_focus || !accepts())
         return;
     QList<QInputMethodEvent::Attribute> attributes;
@@ -166,6 +217,11 @@ void DropletInput::preedit(const QString &text)
 
 void DropletInput::deleteSurrounding(int index, int length)
 {
+    if (m_remote) {
+        if (length > 0)
+            emit remoteDelete(qBound(0, -index, length), qMax(0, index + length));
+        return;
+    }
     if (!m_focus || length <= 0 || !accepts())
         return;
     QInputMethodEvent event;
@@ -175,7 +231,12 @@ void DropletInput::deleteSurrounding(int index, int length)
 
 void DropletInput::dismiss()
 {
-    request(false);
+    if (!m_remote) {
+        request(false);
+        return;
+    }
+    setRemoteField(false, false, false);
+    emit remoteDismissed();
 }
 
 void DropletInput::setKeyboardRect(const QRectF &rect)
@@ -221,6 +282,8 @@ void DropletInput::inspect()
 
 void DropletInput::evaluate()
 {
+    if (m_remote)
+        return;
     if (accepts()) {
         if (!m_wanted)
             return;

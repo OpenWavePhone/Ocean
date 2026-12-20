@@ -15,6 +15,7 @@ class DropletInput final : public QObject
     Q_PROPERTY(bool numeric READ isNumeric NOTIFY fieldChanged)
     Q_PROPERTY(QQuickItem *field READ field NOTIFY fieldChanged)
     Q_PROPERTY(QRectF cursor READ cursor NOTIFY cursorChanged)
+    Q_PROPERTY(bool remote READ isRemote NOTIFY fieldChanged)
 
 public:
     static DropletInput *instance();
@@ -22,11 +23,12 @@ public:
     static void restoreEnvironment();
 
     bool isOpen() const { return m_open; }
-    bool isNumeric() const { return m_numeric; }
+    bool isRemote() const { return m_remote; }
+    bool isNumeric() const { return m_remote ? m_remoteNumeric : m_numeric; }
     QQuickItem *field() const;
-    QRectF cursor() const { return m_cursor; }
+    QRectF cursor() const { return m_remote ? QRectF() : m_cursor; }
     QRectF keyboardRect() const { return m_open ? m_keyboard : QRectF(); }
-    Qt::InputMethodHints hints() const { return m_hints; }
+    Qt::InputMethodHints hints() const;
     QString surroundingText(int *cursor, int *anchor) const;
     void preedit(const QString &text);
     void deleteSurrounding(int index, int length);
@@ -40,6 +42,7 @@ public:
     Q_INVOKABLE void press(int key);
     Q_INVOKABLE void dismiss();
     Q_INVOKABLE void setKeyboardRect(const QRectF &rect);
+    Q_INVOKABLE void setRemoteField(bool active, bool numeric, bool secret);
 
 signals:
     void openChanged();
@@ -47,6 +50,11 @@ signals:
     void cursorChanged();
     void keyboardRectChanged();
     void stateChanged();
+    void remoteCommit(const QString &text);
+    void remotePreedit(const QString &text);
+    void remoteDelete(int before, int after);
+    void remoteKey(int key);
+    void remoteDismissed();
 
 private:
     explicit DropletInput(QObject *parent = nullptr);
@@ -65,6 +73,9 @@ private:
     bool m_numeric = false;
     bool m_hadCursor = false;
     bool m_left = false;
+    bool m_remote = false;
+    bool m_remoteNumeric = false;
+    bool m_remoteSecret = false;
 };
 
 class DropletInputContext final : public QPlatformInputContext

@@ -5,6 +5,8 @@
 #include <QVariantMap>
 #include <QHash>
 #include <QFileSystemWatcher>
+#include <QTimer>
+#include "DesktopEntries.h"
 #include <QStringList>
 #include <QSet>
 
@@ -25,13 +27,15 @@ public:
     QVariantMap appArtwork() const { return m_appArtwork; }
     Q_INVOKABLE void setSessionReady(bool ready);
     void setGraphicsReady(bool ready);
+    ApplicationsClient &applications() { return m_client; }
     QString sessionState() const { return m_sessionState; }
     Q_INVOKABLE QString appIdForProcess(qint64 pid) const;
     Q_INVOKABLE QString androidAppIdForSurface(QObject *client, const QString &toplevelAppId) const;
     Q_INVOKABLE bool isAndroidApp(const QString &appId) const;
     Q_INVOKABLE QStringList runningAndroidApps() const;
     Q_INVOKABLE QString androidWindowOwner() const;
-    Q_INVOKABLE void setKeyboardColour(int hue, int saturation);
+    Q_INVOKABLE void sendAndroidInput(const QString &action, const QString &value);
+    Q_INVOKABLE void Back_Home();
     Q_INVOKABLE QString snapshotUrl(const QString &appId) const;
     QString androidForeground() const { return m_androidForeground; }
     bool androidForegroundKnown() const { return m_androidForegroundKnown; }
@@ -80,6 +84,9 @@ signals:
     void uninstallFinished(const QString &appId, const QString &errorMessage);
     void runningAppsChanged();
     void androidForegroundChanged();
+    void androidInputChanged(bool shown, bool numeric, bool secret);
+    void androidBackHome();
+    void backHomeRequested();
 private:
     void registerShell();
     void announceSessionReady();
@@ -90,6 +97,13 @@ private:
     void refreshRegistry();
     void scheduleRegistryRetry();
     void watchPreferences();
+    void watchEntries();
+    void runEntry(const OceanDesktopEntry &entry, const QString &id);
+    void commitLaunch(const QString &ticket, const QString &id);
+    QHash<QString, OceanDesktopEntry> m_entries;
+    QHash<QString, QString> m_ownLaunches;
+    QFileSystemWatcher m_entriesWatcher;
+    QTimer m_entriesTimer;
     ApplicationsClient m_client;
     QString m_preferencesPath;
     QFileSystemWatcher m_preferencesWatcher;

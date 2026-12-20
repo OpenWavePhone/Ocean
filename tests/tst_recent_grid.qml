@@ -37,6 +37,65 @@ Item {
             populate(3)
         }
         function cleanup() { grid.cancelFlick(); apps.clear() }
+        function part(index, name) { return findChild(findChild(card(index), "coverArt"), name) }
+        function test_every_app_gets_a_tinted_cover() {
+            for (let index = 0; index < 3; ++index) {
+                verify(part(index, "tintedCover").visible)
+                compare(part(index, "coverTitle").text, "Application " + index)
+                verify(!part(index, "coverHeadline").visible)
+                verify(!part(index, "coverDetail").visible)
+            }
+        }
+        function test_cover_content_follows_its_app() {
+            grid.covers = {app1: {style: "tinted", headline: "12 + 4", detail: "16", accent: "#d85206"}}
+            wait(10)
+            compare(part(1, "coverHeadline").text, "12 + 4")
+            compare(part(1, "coverDetail").text, "16")
+            compare(findChild(card(1), "coverArt").accent, Qt.color("#d85206"))
+            compare(part(0, "coverHeadline").text, "")
+            grid.covers = {}
+            wait(10)
+            compare(part(1, "coverHeadline").text, "")
+        }
+        function test_cover_styles() {
+            grid.covers = {app0: {style: "page", headline: "A page", detail: "example.org"},
+                app1: {style: "picture"},
+                app2: {style: "picture", picture: "image://missing/1"}}
+            wait(10)
+            verify(part(0, "pageCover").visible && !part(0, "tintedCover").visible)
+            verify(part(1, "tintedCover").visible && !part(1, "pictureCover").visible)
+            verify(part(2, "pictureCover").visible && !part(2, "tintedCover").visible)
+            grid.covers = {}
+        }
+        function test_list_cover_shows_rows_that_fit() {
+            const lines = []
+            for (let i = 0; i < 12; ++i)
+                lines.push({text: "Row " + i, value: i ? "" : "42", marker: ""})
+            grid.covers = {app0: {style: "list", headline: "Folder", detail: "12 items", lines: lines}}
+            wait(10)
+            verify(part(0, "listCover").visible)
+            compare(part(0, "listHeadline").text, "Folder")
+            verify(part(0, "coverLine0") !== null)
+            const art = findChild(card(0), "coverArt")
+            let shown = 0
+            while (part(0, "coverLine" + shown) !== null)
+                ++shown
+            verify(shown > 0 && shown < 12)
+            const last = part(0, "coverLine" + (shown - 1))
+            verify(last.mapToItem(art, 0, last.height).y <= art.height)
+            grid.covers = {}
+            wait(10)
+            verify(!part(0, "listCover").visible)
+        }
+        function test_page_cover_shows_the_capture() {
+            grid.covers = {app0: {style: "page", headline: "A page", picture: "image://missing/2"}}
+            wait(10)
+            verify(part(0, "pageCapture").visible)
+            grid.covers = {app0: {style: "page", headline: "A page"}}
+            wait(10)
+            verify(!part(0, "pageCapture").visible)
+            grid.covers = {}
+        }
         function test_two_columns_then_next_row() {
             const a = card(0).mapToItem(grid, 0, 0)
             const b = card(1).mapToItem(grid, 0, 0)

@@ -4,7 +4,7 @@ import ".."
 
 Item {
     width: 160
-    height: 80
+    height: 120
 
     SignalIcon {
         id: wifi
@@ -20,6 +20,21 @@ Item {
         height: 20
         kind: "cellular"
         assetBase: Qt.resolvedUrl("../assets/topbar/TopBar/")
+    }
+
+    Rectangle {
+        id: plate
+        y: 40
+        width: 45
+        height: 34
+        color: "#203050"
+
+        SignalIcon {
+            id: ethernet
+            anchors.fill: parent
+            kind: "ethernet"
+            assetBase: Qt.resolvedUrl("../assets/topbar/TopBar/")
+        }
     }
 
     TestCase {
@@ -46,6 +61,39 @@ Item {
 
         function test_wifi_assets_and_levels() { checkLevels(wifi, 4) }
         function test_cellular_assets_and_levels() { checkLevels(cellular, 5) }
+
+        function plugPixels(minimum, maximum) {
+            tryCompare(ethernet, "status", Image.Ready)
+            wait(150)
+            waitForRendering(plate)
+            const image = grabImage(plate)
+            let count = 0
+            for (let y = 0; y < image.height; ++y) {
+                for (let x = 0; x < image.width; ++x) {
+                    const pixel = image.pixel(x, y)
+                    if (pixel.r >= minimum && pixel.r <= maximum)
+                        ++count
+                }
+            }
+            return count
+        }
+
+        function test_ethernet_uses_its_own_assets() {
+            ethernet.connected = true
+            verify(ethernet.source.toString().endsWith("/ethernet/connected.svg"))
+            tryCompare(ethernet, "status", Image.Ready)
+            ethernet.connected = false
+            verify(ethernet.source.toString().endsWith("/ethernet/connecting.svg"))
+            tryCompare(ethernet, "status", Image.Ready)
+        }
+
+        function test_ethernet_plug_is_drawn_and_dims_while_connecting() {
+            ethernet.connected = true
+            verify(plugPixels(0.9, 1) > 20, "The connected plug must render solid white")
+            ethernet.connected = false
+            compare(plugPixels(0.9, 1), 0, "The connecting plug must not be solid white")
+            verify(plugPixels(0.3, 0.8) > 20, "The dimmed plug must stay visible")
+        }
 
         function test_two_wifi_bars_are_visibly_distinct() {
             wifi.connected = true

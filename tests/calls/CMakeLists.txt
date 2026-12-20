@@ -1,0 +1,17 @@
+cmake_minimum_required(VERSION 3.21)
+project(CallControllerTests LANGUAGES CXX)
+set(CMAKE_AUTOMOC ON)
+set(CMAKE_CXX_STANDARD 17)
+set(CMAKE_CXX_STANDARD_REQUIRED ON)
+find_package(Qt6 REQUIRED COMPONENTS Core DBus Test)
+find_package(Python3 REQUIRED COMPONENTS Interpreter)
+find_program(DBUS_RUN_SESSION dbus-run-session REQUIRED)
+set(PHONE_DIR "${CMAKE_CURRENT_SOURCE_DIR}/../../../OceanPhone")
+add_executable(call-controller-tests tst_callcontroller.cpp ../../CallController.cpp ../../CallController.h
+    "${PHONE_DIR}/DialNumber.cpp" "${PHONE_DIR}/DialNumber.h")
+target_compile_options(call-controller-tests PRIVATE -Wall -Wextra -Werror)
+target_compile_definitions(call-controller-tests PRIVATE
+    PYTHON="${Python3_EXECUTABLE}" FAKE_OFONO="${PHONE_DIR}/tests/fake_ofono.py")
+target_link_libraries(call-controller-tests PRIVATE Qt6::Core Qt6::DBus Qt6::Test)
+enable_testing()
+add_test(NAME call-controller COMMAND "${DBUS_RUN_SESSION}" -- $<TARGET_FILE:call-controller-tests>)

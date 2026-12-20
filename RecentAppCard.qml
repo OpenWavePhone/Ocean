@@ -8,7 +8,6 @@ Item {
     required property string appId
     required property string title
     required property url iconSource
-    required property url previewUrl
     required property bool revealed
     property Item viewportItem: null
     property real renderScale: 1
@@ -19,6 +18,8 @@ Item {
     property bool terminating: false
     property bool moved: false
     readonly property int holdDuration: 650
+    property var cover: ({})
+    property color coverAccent: "#4c565c"
     property real pressX: 0
     property real pressY: 0
     property real dragProgress: 0
@@ -183,46 +184,15 @@ Item {
                 maskSource: coverMask
             }
 
-            Rectangle { anchors.fill: parent; color: "#4c565c" }
-
-            Image {
-                id: previewImage
+            CoverArt {
+                objectName: "coverArt"
                 anchors.fill: parent
-                source: card.previewUrl
-                sourceSize: Qt.size(265, 445)
-                fillMode: Image.PreserveAspectCrop
-                smooth: true
-                cache: false
-                visible: status === Image.Ready
-            }
-
-            Item {
-                anchors.fill: parent
-                visible: previewImage.status !== Image.Ready
-
-                Rectangle { anchors.fill: parent; color: "#58000000" }
-
-                IconImage {
-                    source: card.iconSource
-                    renderScale: card.renderScale
-                    width: 130
-                    height: 130
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: parent.height * 129 / 445
-                }
-
-                Text {
-                    text: card.title
-                    color: "white"
-                    font.family: card.fontFamily
-                    font.weight: Font.Light
-                    font.pixelSize: 32
-                    width: parent.width - 24
-                    horizontalAlignment: Text.AlignHCenter
-                    elide: Text.ElideRight
-                    anchors.horizontalCenter: parent.horizontalCenter
-                    y: parent.height * 279 / 445
-                }
+                title: card.title
+                iconSource: card.iconSource
+                content: card.cover
+                fallbackAccent: card.coverAccent
+                renderScale: card.renderScale
+                fontFamily: card.fontFamily
             }
         }
 

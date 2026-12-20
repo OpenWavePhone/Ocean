@@ -18,13 +18,6 @@ Item {
     readonly property real coverage: external ? externalHeight : keyboardHeight * reveal
     readonly property bool wanted: input !== null && input.open && allowed
 
-    function accentPermille() {
-        Applets.Appearance.refresh()
-        const accent = Applets.Appearance.accent
-        return [Math.round(Math.max(0, accent.hslHue) % 1 * 1000),
-                Math.round(Math.max(0, Math.min(1, accent.hslSaturation)) * 1000)]
-    }
-
     function dismiss() {
         if (input && input.open) {
             input.dismiss()

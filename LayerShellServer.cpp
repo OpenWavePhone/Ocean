@@ -15,6 +15,11 @@ constexpr uint32_t AnchorRight = 8;
 constexpr uint32_t AnchorAll = AnchorTop | AnchorBottom | AnchorLeft | AnchorRight;
 constexpr uint32_t LayerOverlay = 3;
 constexpr uint32_t KeyboardOnDemand = 2;
+constexpr int PanelsPerClient = 2;
+constexpr int PanelsAtMost = 8;
+constexpr qreal PanelWidthLimit = 0.85;
+constexpr qreal PanelHeightLimit = 0.5;
+constexpr int PanelSmallest = 64;
 
 QStringList defaultTrusted()
 {
@@ -70,10 +75,53 @@ void LayerShellServer::setOutputSize(const QSize &size)
         return;
     m_outputSize = size;
     emit outputSizeChanged();
-    const QList<LayerSurface *> all = m_surfaces;
+    refreshAll();
+    recomputeInsets();
+}
+
+void LayerShellServer::refreshAll()
+{
+    const QList<LayerSurface *> all = m_surfaces + m_panels;
     for (LayerSurface *surface : all)
         surface->refresh();
-    recomputeInsets();
+}
+
+QVariantList LayerShellServer::panels() const
+{
+    QVariantList list;
+    list.reserve(m_panels.size());
+    for (LayerSurface *surface : m_panels)
+        list.append(QVariant::fromValue(static_cast<QObject *>(surface)));
+    return list;
+}
+
+void LayerShellServer::setPanelArea(const QRect &area)
+{
+    if (area == m_panelArea)
+        return;
+    m_panelArea = area;
+    emit panelAreaChanged();
+    refreshAll();
+}
+
+void LayerShellServer::setAcceptsPanels(bool accepts)
+{
+    if (accepts == m_acceptsPanels)
+        return;
+    m_acceptsPanels = accepts;
+    emit acceptsPanelsChanged();
+}
+
+void LayerShellServer::admitted(LayerSurface *surface)
+{
+    if (!m_waiting.removeOne(surface))
+        return;
+    m_panels.append(surface);
+    const auto position = m_positions.constFind(surface->positionKey());
+    if (position != m_positions.constEnd())
+        surface->restore(position.value());
+    surface->refresh();
+    emit panelsChanged();
 }
 
 QVariantList LayerShellServer::surfaces() const
@@ -117,12 +165,13 @@ void LayerShellServer::surfaceChanged()
 
 void LayerShellServer::forget(LayerSurface *surface)
 {
+    m_waiting.removeOne(surface);
+    if (m_panels.removeOne(surface))
+        emit panelsChanged();
     if (m_surfaces.removeOne(surface)) {
         emit surfacesChanged();
         recomputeInsets();
-        const QList<LayerSurface *> all = m_surfaces;
-        for (LayerSurface *other : all)
-            other->refresh();
+        refreshAll();
     }
 }
 
@@ -137,9 +186,7 @@ void LayerShellServer::recomputeInsets()
         return;
     m_insets = total;
     emit insetsChanged();
-    const QList<LayerSurface *> all = m_surfaces;
-    for (LayerSurface *surface : all)
-        surface->refresh();
+    refreshAll();
 }
 
 void LayerShellServer::zwlr_layer_shell_v1_get_layer_surface(Resource *resource, uint32_t id, wl_resource *surface,
@@ -158,7 +205,8 @@ void LayerShellServer::zwlr_layer_shell_v1_get_layer_surface(Resource *resource,
                                "the surface already has a buffer attached");
         return;
     }
-    for (LayerSurface *existing : std::as_const(m_surfaces)) {
+    const QList<LayerSurface *> present = m_surfaces + m_waiting + m_panels;
+    for (LayerSurface *existing : present) {
         if (existing->surface() == target) {
             wl_resource_post_error(resource->handle, error_already_constructed,
                                    "the surface already has a layer surface");
@@ -168,13 +216,26 @@ void LayerShellServer::zwlr_layer_shell_v1_get_layer_surface(Resource *resource,
 
     auto *created = new LayerSurface(this, target, resource->client(), id,
                                      wl_resource_get_version(resource->handle), layer, nameSpace);
-    if (!trusts(resource->client())) {
+    if (trusts(resource->client())) {
+        m_surfaces.append(created);
+        emit surfacesChanged();
+        return;
+    }
+    const auto own = std::count_if(present.cbegin(), present.cend(), [resource](LayerSurface *existing) {
+        return existing->peer() == resource->client();
+    });
+    if (!m_acceptsPanels || own >= PanelsPerClient || m_waiting.size() + m_panels.size() >= PanelsAtMost) {
         qWarning() << "Layer shell: refusing an untrusted client for namespace" << nameSpace;
         created->deny();
         return;
     }
-    m_surfaces.append(created);
-    emit surfacesChanged();
+    pid_t pid = 0;
+    uid_t uid = 0;
+    gid_t gid = 0;
+    wl_client_get_credentials(resource->client(), &pid, &uid, &gid);
+    created->hold();
+    m_waiting.append(created);
+    emit panelRequested(created, int(pid));
 }
 
 void LayerShellServer::zwlr_layer_shell_v1_destroy(Resource *resource)
@@ -188,6 +249,7 @@ LayerSurface::LayerSurface(LayerShellServer *server, QWaylandSurface *surface, w
     , m_server(server)
     , m_surface(surface)
     , m_namespace(nameSpace)
+    , m_client(client)
 {
     m_pending.layer = layer;
     m_current.layer = layer;
@@ -203,10 +265,62 @@ void LayerSurface::deny()
     send_closed();
 }
 
+void LayerSurface::hold()
+{
+    m_panel = true;
+    m_held = true;
+}
+
+void LayerSurface::admit(const QString &owner, int scale)
+{
+    if (!m_held || m_denied || !m_server || owner.isEmpty())
+        return;
+    m_held = false;
+    m_owner = owner;
+    m_scale = std::clamp(scale, 1, 3);
+    m_server->admitted(this);
+}
+
+void LayerSurface::refuse()
+{
+    if (!m_held || m_denied)
+        return;
+    deny();
+    if (m_server)
+        m_server->forget(this);
+}
+
+void LayerSurface::dismiss()
+{
+    if (!m_panel || m_held || m_denied)
+        return;
+    deny();
+    m_mapped = false;
+    emit changed();
+    if (m_server)
+        m_server->forget(this);
+}
+
+void LayerSurface::restore(const QPoint &position)
+{
+    m_moved = true;
+    m_position = position;
+}
+
+void LayerSurface::moveTo(qreal x, qreal y)
+{
+    if (!m_panel || m_held || m_denied || !m_server)
+        return;
+    restore(QPoint(qRound(x), qRound(y)));
+    refresh();
+    m_position = m_geometry.topLeft();
+    m_server->remember(positionKey(), m_position);
+}
+
 QMargins LayerSurface::contribution() const
 {
     QMargins result;
-    if (!m_mapped || m_current.zone <= 0)
+    if (m_panel || !m_mapped || m_current.zone <= 0)
         return result;
     const uint32_t edge = edgeFor(m_current.anchor, m_current.edge);
     switch (edge) {
@@ -237,8 +351,55 @@ QRect LayerSurface::area() const
     return full;
 }
 
+QRect LayerSurface::placePanel(QSize *configure) const
+{
+    const QSize output = m_server ? m_server->outputSize() : QSize();
+    QRect box = QRect(QPoint(0, 0), output);
+    if (m_server) {
+        box = box.marginsRemoved(m_server->insets());
+        const QRect allowed = box.intersected(m_server->panelArea());
+        if (!allowed.isEmpty())
+            box = allowed;
+    }
+    const State &s = m_current;
+    const int shorter = std::min(output.width(), output.height());
+    const int widest = std::max(1, std::min(box.width(), qRound(shorter * PanelWidthLimit)));
+    const int tallest = std::max(1, std::min(box.height(), qRound(shorter * PanelHeightLimit)));
+    const int width = s.width == 0 ? widest
+        : int(std::clamp<qint64>(qint64(s.width) * m_scale, std::min(PanelSmallest, widest), widest));
+    const int height = s.height == 0 ? tallest
+        : int(std::clamp<qint64>(qint64(s.height) * m_scale, std::min(PanelSmallest, tallest), tallest));
+
+    const bool left = s.anchor & AnchorLeft;
+    const bool right = s.anchor & AnchorRight;
+    const bool top = s.anchor & AnchorTop;
+    const bool bottom = s.anchor & AnchorBottom;
+    int x = box.left() + (box.width() - width) / 2;
+    int y = box.top() + (box.height() - height) / 2;
+    if (left && !right)
+        x = box.left() + s.margin.left() * m_scale;
+    else if (right && !left)
+        x = box.right() + 1 - width - s.margin.right() * m_scale;
+    if (top && !bottom)
+        y = box.top() + s.margin.top() * m_scale;
+    else if (bottom && !top)
+        y = box.bottom() + 1 - height - s.margin.bottom() * m_scale;
+    if (m_moved) {
+        x = m_position.x();
+        y = m_position.y();
+    }
+    x = std::clamp(x, box.left(), std::max(box.left(), box.right() + 1 - width));
+    y = std::clamp(y, box.top(), std::max(box.top(), box.bottom() + 1 - height));
+
+    if (configure)
+        *configure = QSize(std::max(1, width / m_scale), std::max(1, height / m_scale));
+    return QRect(x, y, width, height);
+}
+
 QRect LayerSurface::place(QSize *configure) const
 {
+    if (m_panel)
+        return placePanel(configure);
     const QRect box = area();
     const State &s = m_current;
     const bool left = s.anchor & AnchorLeft;
@@ -328,7 +489,7 @@ void LayerSurface::commit()
 
 void LayerSurface::refresh()
 {
-    if (m_denied || !m_server || !m_committed)
+    if (m_denied || m_held || !m_server || !m_committed)
         return;
 
     const QRect oldGeometry = m_geometry;

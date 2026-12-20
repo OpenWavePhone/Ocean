@@ -22,6 +22,8 @@ FocusScope {
     property int cellularStrength: 0
     property bool wifiConnected: false
     property int wifiStrength: 0
+    property bool ethernetShown: false
+    property bool ethernetConnected: false
     property bool reduceMotion: false
     property real safeTop: 70
     property real safeBottom: 0
@@ -32,6 +34,9 @@ FocusScope {
     property bool unlockPending: false
     property bool unlocking: false
     property bool gestureEnabled: false
+    property bool covered: false
+    property bool hintHidden: false
+    property real coverAmount: covered ? 1 : 0
     readonly property real unit: Math.min(width / 390, height / 694)
     readonly property var timeParts: timeText.split(" ")
     readonly property bool charging: batteryAvailable && batteryCharging
@@ -44,12 +49,31 @@ FocusScope {
     enabled: visible
     clip: true
 
+    onCoveredChanged: if (covered) cancelReveal()
+
+    Behavior on coverAmount {
+        NumberAnimation { duration: root.reduceMotion ? 0 : 420; easing.type: Easing.InOutQuad }
+    }
+
+    component CoverBlur: MultiEffect {
+        blurEnabled: true
+        blur: root.coverAmount
+        blurMax: Math.max(8, Math.round(14 * root.unit))
+        autoPaddingEnabled: false
+    }
+
     Item {
         objectName: "lockSheet"
         width: parent.width
         height: parent.height
         y: root.reduceMotion ? 0 : -root.revealProgress * root.height
         opacity: root.reduceMotion ? 1 - root.revealProgress : 1
+
+        Rectangle {
+            objectName: "lockBase"
+            anchors.fill: parent
+            color: "black"
+        }
 
         Image {
             objectName: "lockWallpaper"
@@ -58,6 +82,9 @@ FocusScope {
             fillMode: root.wallpaper ? root.wallpaper.fillMode : Image.PreserveAspectCrop
             asynchronous: true
             cache: true
+            scale: 1 + 0.05 * root.coverAmount
+            layer.enabled: root.coverAmount > 0
+            layer.effect: CoverBlur {}
         }
 
         Rectangle {
@@ -104,6 +131,9 @@ FocusScope {
             anchors.fill: parent
 
             readonly property real clockShift: root.reduceMotion ? 0 : root.revealProgress * root.height * 0.5
+
+            layer.enabled: root.coverAmount > 0
+            layer.effect: CoverBlur {}
 
             Text {
                 id: clockText
@@ -200,64 +230,9 @@ FocusScope {
                 font.weight: Font.Light
             }
 
-            Row {
-                objectName: "lockStatusIndicators"
-                visible: !root.screenOff
-                anchors.top: parent.top
-                anchors.left: parent.left
-                anchors.leftMargin: root.safeLeft + 22
-                anchors.right: parent.right
-                anchors.rightMargin: root.safeRight + 18
-                height: root.safeTop
-                spacing: 12
-
-                Image {
-                    source: root.batteryIcon
-                    width: 54
-                    height: 30
-                    anchors.verticalCenter: parent.verticalCenter
-                    fillMode: Image.PreserveAspectFit
-                    layer.enabled: true
-                    layer.effect: MultiEffect {
-                        colorization: 1
-                        colorizationColor: "white"
-                    }
-                }
-
-                Item { width: Math.max(0, parent.width - 54 - 82 - 45 - 36); height: 1 }
-
-                SignalIcon {
-                    assetBase: root.signalAssetBase
-                    kind: "cellular"
-                    connected: root.cellularConnected
-                    strength: root.cellularStrength
-                    width: 82
-                    height: 20
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-
-                SignalIcon {
-                    assetBase: root.signalAssetBase
-                    kind: "wifi"
-                    connected: root.wifiConnected
-                    strength: root.wifiStrength
-                    width: 45
-                    height: 34
-                    anchors.verticalCenter: parent.verticalCenter
-                }
-            }
-
-            Chevron {
-                objectName: "lockTopChevron"
-                visible: !root.screenOff
-                anchors.horizontalCenter: parent.horizontalCenter
-                y: (root.safeTop - height) / 2
-                color: "white"
-                rotation: 180
-            }
-
             Column {
-                visible: !root.screenOff
+                visible: !root.screenOff && !root.hintHidden && opacity > 0
+                opacity: 1 - root.coverAmount
                 anchors.horizontalCenter: parent.horizontalCenter
                 anchors.bottom: parent.bottom
                 anchors.bottomMargin: root.safeBottom + 18 * root.unit
@@ -295,6 +270,103 @@ FocusScope {
                 font.weight: Font.Light
             }
         }
+
+        Rectangle {
+            objectName: "lockCallScrim"
+            anchors.fill: parent
+            visible: root.coverAmount > 0 && !root.screenOff
+            opacity: root.coverAmount
+            color: "#850e1624"
+        }
+
+        Item {
+            anchors.fill: parent
+
+            Row {
+                objectName: "lockStatusIndicators"
+                visible: !root.screenOff
+                anchors.top: parent.top
+                anchors.left: parent.left
+                anchors.leftMargin: root.safeLeft + 22
+                anchors.right: parent.right
+                anchors.rightMargin: root.safeRight + 18
+                height: root.safeTop
+                spacing: 12
+
+                Image {
+                    source: root.batteryIcon
+                    width: 54
+                    height: 30
+                    anchors.verticalCenter: parent.verticalCenter
+                    fillMode: Image.PreserveAspectFit
+                    layer.enabled: true
+                    layer.effect: MultiEffect {
+                        colorization: 1
+                        colorizationColor: "white"
+                    }
+                }
+
+                Text {
+                    id: callTime
+                    objectName: "lockStatusTime"
+                    visible: root.coverAmount > 0
+                    opacity: root.coverAmount
+                    anchors.verticalCenter: parent.verticalCenter
+                    text: root.timeText
+                    color: "white"
+                    font.family: root.fontFamily
+                    font.pixelSize: 32
+                }
+
+                Item {
+                    width: Math.max(0, parent.width - 54 - 82 - 45 - 36
+                                    - (callTime.visible ? callTime.width + 12 : 0))
+                    height: 1
+                }
+
+                SignalIcon {
+                    assetBase: root.signalAssetBase
+                    kind: "cellular"
+                    connected: root.cellularConnected
+                    strength: root.cellularStrength
+                    width: 82
+                    height: 20
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                SignalIcon {
+                    objectName: "lockEthernet"
+                    assetBase: root.signalAssetBase
+                    kind: "ethernet"
+                    visible: root.ethernetShown
+                    connected: root.ethernetConnected
+                    width: 45
+                    height: 34
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                SignalIcon {
+                    objectName: "lockWifi"
+                    assetBase: root.signalAssetBase
+                    visible: !root.ethernetShown
+                    kind: "wifi"
+                    connected: root.wifiConnected
+                    strength: root.wifiStrength
+                    width: 45
+                    height: 34
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+            }
+
+            Chevron {
+                objectName: "lockTopChevron"
+                visible: !root.screenOff
+                anchors.horizontalCenter: parent.horizontalCenter
+                y: (root.safeTop - height) / 2
+                color: "white"
+                rotation: 180
+            }
+        }
     }
 
     MouseArea {
@@ -320,7 +392,7 @@ FocusScope {
     DragHandler {
         id: swipeHandler
         target: null
-        enabled: root.visible && !root.screenOff && !root.unlocking && !root.unlockPending
+        enabled: root.visible && !root.screenOff && !root.covered && !root.unlocking && !root.unlockPending
         xAxis.enabled: true
         yAxis.enabled: true
 

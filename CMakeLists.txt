@@ -17,9 +17,10 @@ if(EXISTS "${CMAKE_CURRENT_LIST_DIR}/importedcontent/CMakeLists.txt")
     add_subdirectory(importedcontent)
 endif()
 
-qt_add_executable(appOceanLauncher main.cpp AppController.cpp AppController.h AndroidSurface.h LockController.cpp LockController.h PageEdgeColor.cpp PageEdgeColor.h
-    FractionalScale.cpp FractionalScale.h InputMethodServer.cpp InputMethodServer.h LayerShellServer.cpp LayerShellServer.h PortalFileChooserBackend.cpp PortalFileChooserBackend.h PowerController.cpp PowerController.h AppearanceApplier.cpp AppearanceApplier.h UninstallController.cpp UninstallController.h
+qt_add_executable(appOceanLauncher main.cpp AppController.cpp AppController.h DesktopEntries.cpp DesktopEntries.h AndroidSurface.h LockController.cpp LockController.h PageEdgeColor.cpp PageEdgeColor.h
+    FractionalScale.cpp FractionalScale.h CoverServer.cpp CoverServer.h InputMethodServer.cpp InputMethodServer.h LayerShellServer.cpp LayerShellServer.h PanelPermission.cpp PanelPermission.h PortalFileChooserBackend.cpp PortalFileChooserBackend.h PowerController.cpp PowerController.h AppearanceApplier.cpp AppearanceApplier.h UninstallController.cpp UninstallController.h
     ../OceanFiles/FilesBackend.cpp ../OceanFiles/FilesBackend.h
+    CallController.cpp CallController.h ../OceanPhone/DialNumber.cpp ../OceanPhone/DialNumber.h
     DropletInput.cpp DropletInput.h DropletBridge.cpp DropletBridge.h
     PhoneKeys.cpp PhoneKeys.h Screenshots.cpp Screenshots.h
     PlaybackVolume.cpp PlaybackVolume.h
@@ -30,7 +31,8 @@ target_compile_definitions(appOceanLauncher PRIVATE QT_STATICPLUGIN)
 qt6_generate_wayland_protocol_server_sources(appOceanLauncher
     FILES "${CMAKE_SYSROOT}/usr/share/wayland-protocols/staging/fractional-scale/fractional-scale-v1.xml"
           "${CMAKE_SYSROOT}/usr/share/wayland-protocols/unstable/input-method/input-method-unstable-v1.xml"
-          "${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-layer-shell-unstable-v1.xml")
+          "${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-layer-shell-unstable-v1.xml"
+          "${CMAKE_CURRENT_LIST_DIR}/../../userspace/sdk/libopenwave-cover/openwave-cover-v1.xml")
 
 set(PHOTO_CHOOSER_QML "${CMAKE_CURRENT_LIST_DIR}/PhotoChooser.qml")
 set_source_files_properties("${PHOTO_CHOOSER_QML}" PROPERTIES QT_RESOURCE_ALIAS "PhotoChooser.qml")
@@ -43,6 +45,9 @@ qt_add_qml_module(appOceanLauncher
         Main.qml
         Motion.js
         LockScreen.qml
+        CallLayer.qml
+        CallGlyph.qml
+        FloatingPanel.qml
         PowerMenu.qml
         VolumePanel.qml
         AppIcon.qml
@@ -57,6 +62,7 @@ qt_add_qml_module(appOceanLauncher
         PortalBackdrop.qml
         PortalTitle.qml
         RecentAppCard.qml
+        CoverArt.qml
         RecentAppGrid.qml
         RecentAppTransition.qml
         EdgeNavigationMenu.qml
@@ -122,6 +128,12 @@ foreach(level IN ITEMS 0bar 1bar 2bar 3bar fullbar)
     set_source_files_properties("${active}" PROPERTIES
         QT_RESOURCE_ALIAS "assets/TopBar/wifi/${level}-active.svg")
     list(APPEND OCEAN_TOPBAR_RESOURCES "${base}" "${active}")
+endforeach()
+foreach(state IN ITEMS connected connecting)
+    set(asset "${OCEAN_TOPBAR_ASSET_DIR}/TopBar/ethernet/${state}.svg")
+    set_source_files_properties("${asset}" PROPERTIES
+        QT_RESOURCE_ALIAS "assets/TopBar/ethernet/${state}.svg")
+    list(APPEND OCEAN_TOPBAR_RESOURCES "${asset}")
 endforeach()
 foreach(level IN ITEMS 0bar 1bar 2bar 3bar 4bar fullbar)
     set(base "${OCEAN_TOPBAR_ASSET_DIR}/TopBar/cellular/${level}.svg")

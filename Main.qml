@@ -83,9 +83,11 @@ ApplicationWindow {
     property real appPan: 0
     readonly property var dropletSurface: dropletInput && dropletInput.open && applicationVisible
         && foregroundSurface && dropletInput.field === foregroundSurface ? foregroundSurface : null
+    onReduceMotionChanged: publishKeyboardAccent()
     function publishKeyboardAccent() {
         const accent = Applets.Appearance.accent
-        inputMethodServer.publishState(accent.hslHue, accent.hslSaturation, oceanScreen.width, oceanScreen.height)
+        inputMethodServer.publishState(accent.hslHue, accent.hslSaturation, oceanScreen.width, oceanScreen.height,
+            reduceMotion)
     }
 
     function updateAppPan() {
@@ -120,13 +122,22 @@ ApplicationWindow {
     }
     Connections {
         target: dropletLayer
-        function onKeyboardHeightChanged() { root.updateAppPan() }
+        function onKeyboardHeightChanged() {
+            root.updateAppPan()
+            root.reportAndroidCover()
+        }
     }
 
     property var appController: null
     onAppControllerChanged: if (appController) appController.setDockSlots(appGrid.dockSlots)
     property var lockController: null
+    property var callController: null
     property var powerController: null
+    property var panelPermission: null
+    property var closedPanels: ({})
+    readonly property string frontAppId: applicationVisible && foregroundSurface
+        ? foregroundSurface.appId || foregroundSurface.launchedAppId || "" : ""
+    onFrontAppIdChanged: if (frontAppId !== "") delete closedPanels[frontAppId]
     property var phoneKeys: null
     property var screenshots: null
     property var playbackVolume: null
@@ -134,6 +145,14 @@ ApplicationWindow {
     property var uninstallController: null
     property string movableAppId: ""
     property var quickMenuBackend: null
+    readonly property string ethernetState: quickMenuBackend ? quickMenuBackend.ethernetState : ""
+    readonly property bool ethernetShown: {
+        if (ethernetState !== "Connected" && ethernetState !== "Connecting")
+            return false
+        const wifiUp = quickMenuBackend ? quickMenuBackend.wifiConnected : false
+        const primary = quickMenuBackend ? quickMenuBackend.primaryConnection : ""
+        return primary === "ethernet" || !wifiUp
+    }
     property string pendingAppearanceName: ""
     property string queuedAppearanceId: ""
     property bool appearanceHasWallpaper: false
@@ -160,6 +179,7 @@ ApplicationWindow {
     property var foregroundSurface: null
     property var launchSourceSurface: null
     property var appSurfaces: ({})
+    property var appCovers: ({})
     property bool applicationVisible: false
     property bool transitionBusy: false
     property var exitingSurface: null
@@ -234,18 +254,76 @@ ApplicationWindow {
             root.presentPromptOwner()
         }
     }
-    function syncKeyboardColour() {
-        const item = foregroundSurface
-        if (!item || !appController || !appController.setKeyboardColour
-            || !(item.androidWindow || appController.isAndroidApp && appController.isAndroidApp(item.appId))) return
-        const colour = dropletLayer.accentPermille()
-        appController.setKeyboardColour(colour[0], colour[1])
+    readonly property bool androidInFront: applicationVisible && !sessionLocked && foregroundSurface !== null
+        && foregroundSurface.androidWindow === true
+
+    function applyAndroidKeyboard(shown, numeric, secret) {
+        if (!dropletInput || !dropletInput.setRemoteField)
+            return
+        dropletInput.setRemoteField(shown && androidInFront && !promptModal, numeric, secret)
+        reportAndroidCover()
     }
+
+    function reportAndroidCover() {
+        const item = foregroundSurface
+        if (!appController || !dropletInput || !dropletInput.remote || !androidInFront)
+            return
+        const height = item.height * item.uiScale
+        if (height <= 0 || dropletLayer.keyboardHeight <= 0)
+            return
+        const permille = Math.round(1000 * dropletLayer.keyboardHeight / height)
+        appController.sendAndroidInput("cover", String(Math.max(1, Math.min(999, permille))))
+    }
+
+    function androidKeyName(key) {
+        const names = {}
+        names[Qt.Key_Return] = "enter"
+        names[Qt.Key_Enter] = "enter"
+        names[Qt.Key_Backspace] = "backspace"
+        names[Qt.Key_Delete] = "delete"
+        names[Qt.Key_Tab] = "tab"
+        names[Qt.Key_Escape] = "escape"
+        names[Qt.Key_Left] = "left"
+        names[Qt.Key_Right] = "right"
+        names[Qt.Key_Up] = "up"
+        names[Qt.Key_Down] = "down"
+        names[Qt.Key_Home] = "home"
+        names[Qt.Key_End] = "end"
+        return names[key] || ""
+    }
+
+    Connections {
+        target: root.appController
+        ignoreUnknownSignals: true
+        function onAndroidInputChanged(shown, numeric, secret) { root.applyAndroidKeyboard(shown, numeric, secret) }
+        function onAndroidBackHome() {
+            if (root.androidInFront)
+                root.appController.Back_Home()
+        }
+        function onBackHomeRequested() {
+            if (root.applicationVisible)
+                root.goHome()
+        }
+    }
+
+    Connections {
+        target: root.dropletInput
+        ignoreUnknownSignals: true
+        function onRemoteCommit(text) { root.appController.sendAndroidInput("commit", text) }
+        function onRemotePreedit(text) { root.appController.sendAndroidInput("preedit", text) }
+        function onRemoteDelete(before, after) { root.appController.sendAndroidInput("delete", before + "," + after) }
+        function onRemoteKey(key) {
+            const name = root.androidKeyName(key)
+            if (name)
+                root.appController.sendAndroidInput("key", name)
+        }
+        function onRemoteDismissed() { root.appController.sendAndroidInput("hide", "") }
+    }
+
     onForegroundSurfaceChanged: {
         edgeNavigation.close()
         dropletLayer.dismiss()
         if (foregroundSurface && foregroundSurface.watchTextInput) foregroundSurface.watchTextInput()
-        syncKeyboardColour()
         const request = promptBackend ? promptBackend.request : ({})
         if (systemPrompt.visible && request.id === systemPrompt.shownRequest.id && request.ownerPid
             && foregroundSurface && foregroundSurface.surface
@@ -380,7 +458,6 @@ ApplicationWindow {
                 root.revealAndroidWindow(false)
             }
             root.followAndroidForeground()
-            root.syncKeyboardColour()
         }
     }
     Connections {
@@ -434,8 +511,27 @@ ApplicationWindow {
         appNotice.visible = true
         noticeTimer.restart()
     }
+    function requestPanel(panel, processId) {
+        const appId = appController ? appController.appIdForProcess(processId) : ""
+        if (!appId || (closedPanels[appId] && appId !== frontAppId)) {
+            panel.refuse()
+            return
+        }
+        delete closedPanels[appId]
+        panelPermission.check(appId, panel, appController.uiScale(appId))
+    }
+
+    function makeRoomForCall() {
+        dropletLayer.dismiss()
+        appMenu.close()
+        edgeNavigation.close()
+        if (quickMenu.progress > 0)
+            quickMenu.settle(false)
+    }
     function restoreInputFocus() {
-        if (sessionLocked)
+        if (callLayer.covering)
+            callLayer.forceActiveFocus()
+        else if (sessionLocked)
             lockScreen.forceActiveFocus()
         else if (applicationVisible && foregroundSurface)
             foregroundSurface.forceActiveFocus()
@@ -644,6 +740,8 @@ ApplicationWindow {
             clearAndroidReveal()
             if (after) after()
         }
+        if (!sessionLocked)
+            callLayer.minimise()
         if (sessionLocked || transitionBusy || promptModal)
             return
         dropletLayer.dismiss()
@@ -672,6 +770,10 @@ ApplicationWindow {
     }
 
     function navigateBack() {
+        if (!sessionLocked && callLayer.covering) {
+            callLayer.minimise()
+            return
+        }
         if (!sessionLocked && dropletLayer.dismiss()) return
         if (sessionLocked || transitionBusy || appLoading || promptModal || portalFileChooser.phase !== "hidden") return
         if (applicationVisible && foregroundSurface && foregroundSurface.surface
@@ -948,10 +1050,27 @@ ApplicationWindow {
             delete appSurfaces[item.appId]
         item.appId = appId
         appSurfaces[appId] = item
+        setCover(appId, coverServer.cover(item.surface))
         if (qaGraphicsDiagnostics)
             console.info("OCEAN_QA surface-associated appId=" + appId
                 + " pid=" + item.surface.client.processId)
         return true
+    }
+
+    function setCover(appId, content) {
+        const next = Object.assign({}, appCovers)
+        if (content && Object.keys(content).length)
+            next[appId] = content
+        else
+            delete next[appId]
+        appCovers = next
+    }
+
+    function updateCover(surface) {
+        for (const appId in appSurfaces) {
+            if (appSurfaces[appId] && appSurfaces[appId].surface === surface)
+                setCover(appId, coverServer.cover(surface))
+        }
     }
 
     function adoptAndroidWindow(item) {
@@ -1081,6 +1200,8 @@ ApplicationWindow {
             transitionBusy = false
             return
         }
+
+        coverServer.refresh(item.surface)
 
         if (slideOut) {
             exitingSurface = item
@@ -1378,12 +1499,20 @@ ApplicationWindow {
         }
         Viewporter {}
         FractionalScaleManager { id: fractionalScale }
+        CoverServer {
+            id: coverServer
+            onCoverChanged: surface => root.updateCover(surface)
+        }
         TextInputManager {}
         TextInputManagerV3 {}
         InputMethodServer { id: inputMethodServer }
         LayerShellServer {
             id: layerShell
             outputSize: Qt.size(Math.round(oceanScreen.width), Math.round(oceanScreen.height))
+            acceptsPanels: root.panelPermission !== null
+            panelArea: Qt.rect(12, statusBar.height + 8, Math.round(oceanScreen.width) - 24,
+                               Math.round(oceanScreen.height) - statusBar.height - 64)
+            onPanelRequested: (panel, processId) => root.requestPanel(panel, processId)
         }
         XdgShell {
             onToplevelCreated: (toplevel, xdgSurface) =>
@@ -1547,6 +1676,8 @@ ApplicationWindow {
             height: Math.max(0, parent.height - y - (root.landscape ? 32 : 283))
             columns: root.landscape ? 4 : 2
             model: recentApps
+            covers: root.appCovers
+            accentSource: coverServer
             viewportItem: oceanScreen
             appController: root.appController
             renderScale: root.contentScale
@@ -1653,7 +1784,27 @@ ApplicationWindow {
                 }
 
                 SignalIcon {
+                    id: ethernet
+                    objectName: "statusEthernet"
+                    kind: "ethernet"
+                    visible: root.ethernetShown
+                    connected: root.ethernetState === "Connected"
+                    renderScale: root.contentScale
+
+                    width: 45
+                    height: 34
+
+                    anchors.right: parent.right
+                    anchors.rightMargin: wifi.anchors.rightMargin
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    fillMode: Image.PreserveAspectFit
+                }
+
+                SignalIcon {
                     id: wifi
+                    objectName: "statusWifi"
+                    visible: !root.ethernetShown
                     kind: "wifi"
                     connected: root.quickMenuBackend
                                ? root.quickMenuBackend.wifiConnected : false
@@ -2100,11 +2251,26 @@ ApplicationWindow {
                 function applyUiScale() {
                     if (surface) fractionalScale.setScale(surface, renderRatio)
                 }
+                readonly property size androidSize: androidWindow && surface && surface.destinationSize.width > 1
+                    ? surface.destinationSize : Qt.size(0, 0)
+                readonly property real widthRatio: androidSize.width > 0 ? width / androidSize.width : 1
+                readonly property real heightRatio: androidSize.height > 0 ? height / androidSize.height : 1
+                readonly property bool sameShape: Math.abs(widthRatio / heightRatio - 1) < 0.05
+                readonly property real fitX: sameShape ? widthRatio : Math.min(widthRatio, heightRatio)
+                readonly property real fitY: sameShape ? heightRatio : Math.min(widthRatio, heightRatio)
+                readonly property real fitOffsetX: androidSize.width > 0 ? (width - androidSize.width * fitX) / 2 : 0
+                readonly property real fitOffsetY: androidSize.height > 0 ? (height - androidSize.height * fitY) / 2 : 0
                 onRenderRatioChanged: applyUiScale()
                 Component.onCompleted: applyUiScale()
                 transform: [
-                    Scale { xScale: clientSurface.uiScale; yScale: clientSurface.uiScale },
-                    Translate { y: clientSurface.topInset }
+                    Scale {
+                        xScale: clientSurface.uiScale * clientSurface.fitX
+                        yScale: clientSurface.uiScale * clientSurface.fitY
+                    },
+                    Translate {
+                        x: clientSurface.fitOffsetX * clientSurface.uiScale
+                        y: clientSurface.topInset + clientSurface.fitOffsetY * clientSurface.uiScale
+                    }
                 ]
                 onWidthChanged: configureSize()
                 onHeightChanged: configureSize()
@@ -2161,8 +2327,8 @@ ApplicationWindow {
                     }
                     function onSetMaximized() { Qt.callLater(clientSurface.configureSize) }
                     function onSetMinimized() {
-                        if (root.applicationVisible && root.foregroundSurface === clientSurface)
-                            root.goHome()
+                        if (root.foregroundSurface === clientSurface)
+                            root.appController.Back_Home()
                     }
                 }
                 Connections {
@@ -2208,7 +2374,7 @@ ApplicationWindow {
             input: root.dropletInput
             external: inputMethodServer.connected
             externalHeight: layerShell.exclusiveBottom
-            allowed: !root.sessionLocked && quickMenu.progress === 0
+            allowed: !root.sessionLocked && quickMenu.progress === 0 && !callLayer.covering
             reduceMotion: root.reduceMotion
             surfaceScale: root.dropletSurface ? root.dropletSurface.uiScale : 1
             surfaceTop: root.dropletSurface ? root.dropletSurface.topInset : 0
@@ -2242,6 +2408,31 @@ ApplicationWindow {
             }
         }
 
+        Repeater {
+            model: layerShell.panels
+            delegate: FloatingPanel {
+                id: floatingPanel
+                required property var modelData
+                panel: modelData
+                z: 57
+                available: !root.sessionLocked && !root.screenOff
+                reduceMotion: root.reduceMotion
+                onClosing: owner => root.closedPanels[owner] = true
+
+                WaylandQuickItem {
+                    readonly property int panelScale: floatingPanel.modelData ? floatingPanel.modelData.scale : 1
+                    surface: floatingPanel.modelData ? floatingPanel.modelData.surface : null
+                    scale: panelScale
+                    transformOrigin: Item.TopLeft
+                    focusOnClick: false
+                    touchEventsEnabled: true
+                    inputEventsEnabled: !root.sessionLocked && !root.promptModal
+                    Component.onCompleted: if (surface)
+                        fractionalScale.setScale(surface, Math.max(1, Math.min(4, panelScale * root.contentScale)))
+                }
+            }
+        }
+
         Item {
             id: quickMenuHandleLayer
             anchors.fill: parent
@@ -2266,7 +2457,7 @@ ApplicationWindow {
             canOpen: (root.applicationVisible || (!drawerSheet.open
                      && drawerSheet.progress < 0.02)) && !loadingView.active
                      && !recentTransition.active && !root.transitionBusy
-                     && !root.promptModal && !root.sessionLocked
+                     && !root.promptModal && !root.sessionLocked && !callLayer.covering
             rotated: root.landscape
             onLockRequested: root.lockSession()
             onRotateRequested: root.rotate()
@@ -2409,7 +2600,7 @@ ApplicationWindow {
             property string message: ""
             visible: false
             z: 320
-            width: Math.min(680, noticeText.implicitWidth + 48)
+            width: Math.min(680, parent.width - 32, noticeText.implicitWidth + 48)
             height: noticeText.implicitHeight + 32
             anchors.horizontalCenter: parent.horizontalCenter
             anchors.bottom: parent.bottom
@@ -2420,6 +2611,11 @@ ApplicationWindow {
             Text {
                 id: noticeText
                 anchors.centerIn: parent
+                width: appNotice.width - 48
+                horizontalAlignment: Text.AlignHCenter
+                wrapMode: Text.Wrap
+                maximumLineCount: 4
+                elide: Text.ElideRight
                 text: appNotice.message
                 font.pixelSize: 26
                 font.family: root.font.family
@@ -2453,9 +2649,36 @@ ApplicationWindow {
             cellularStrength: root.quickMenuBackend ? root.quickMenuBackend.cellularStrength : 0
             wifiConnected: root.quickMenuBackend ? root.quickMenuBackend.wifiConnected : false
             wifiStrength: root.quickMenuBackend ? root.quickMenuBackend.wifiStrength : 0
+            ethernetShown: root.ethernetShown
+            ethernetConnected: root.ethernetState === "Connected"
             reduceMotion: root.reduceMotion
             safeTop: 70
             safeBottom: 0
+            covered: callLayer.covering
+            hintHidden: callLayer.present && callLayer.minimised
+        }
+
+        CallLayer {
+            id: callLayer
+            objectName: "callLayer"
+            anchors.fill: parent
+            z: root.sessionLocked ? 305 : 59
+            controller: root.callController
+            locked: root.sessionLocked
+            screenOff: root.screenOff
+            backdrop: root.applicationVisible ? applicationLayer : wallpaperImage
+            safeTop: statusBar.height
+            accent: Applets.Appearance.accent
+            reduceMotion: root.reduceMotion
+            onArrived: {
+                root.screenOff = false
+                root.makeRoomForCall()
+            }
+            onCoveringChanged: {
+                if (covering)
+                    root.makeRoomForCall()
+                Qt.callLater(root.restoreInputFocus)
+            }
         }
 
         PowerMenu {

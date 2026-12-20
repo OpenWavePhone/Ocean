@@ -98,6 +98,24 @@ Item {
             verify(Math.abs(topChevron.x + topChevron.width / 2 - lock.width / 2) < 1)
         }
 
+        function test_status_shows_wifi_or_the_ethernet_plug_in_one_slot() {
+            const wifi = findChild(lock, "lockWifi")
+            const ethernet = findChild(lock, "lockEthernet")
+            verify(wifi !== null && ethernet !== null)
+            lock.ethernetShown = false
+            verify(wifi.visible)
+            verify(!ethernet.visible)
+            lock.ethernetShown = true
+            lock.ethernetConnected = true
+            verify(!wifi.visible)
+            verify(ethernet.visible)
+            verify(ethernet.connected)
+            lock.ethernetConnected = false
+            verify(ethernet.visible)
+            verify(!ethernet.connected)
+            lock.ethernetShown = false
+        }
+
         function test_charging_fills_the_rule() {
             lock.batteryAvailable = true
             lock.batteryCharging = true
@@ -205,6 +223,17 @@ Item {
             compare(picture.height, lock.height)
             compare(findChild(lock, "tileWallpaper"), null)
             compare(findChild(lock, "lockClock").parent.parent, sheet)
+        }
+
+        function test_no_wallpaper_still_hides_what_is_behind() {
+            lock.wallpaper = null
+            const base = findChild(lock, "lockBase")
+            compare(base.width, lock.width)
+            compare(base.height, lock.height)
+            const picture = grabImage(scene)
+            compare(picture.red(384, 900), picture.red(384, 910))
+            verify(picture.red(384, 900) < 16)
+            lock.wallpaper = wallpaper
         }
 
         function test_locking_again_brings_the_whole_sheet_back() {

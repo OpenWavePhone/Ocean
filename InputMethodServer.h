@@ -27,7 +27,7 @@ public:
     bool active() const { return m_context != nullptr; }
     QWaylandSurface *panelSurface() const { return m_panelSurface; }
 
-    Q_INVOKABLE void publishState(qreal hue, qreal saturation, qreal width, qreal height);
+    Q_INVOKABLE void publishState(qreal hue, qreal saturation, qreal width, qreal height, bool reduceMotion);
     void setPanelSurface(QWaylandSurface *surface);
     void forgetContext(InputMethodContext *context);
     void forgetPanel(InputPanelSurface *panel);

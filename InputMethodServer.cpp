@@ -158,6 +158,10 @@ protected:
         if (!usable())
             return;
         DropletInput *input = m_server->input();
+        if (input->isRemote()) {
+            input->deleteSurrounding(index, int(length));
+            return;
+        }
         int cursor = 0;
         const QString text = input->surroundingText(&cursor, nullptr);
         const QByteArray utf8 = text.toUtf8();
@@ -355,7 +359,7 @@ void InputMethodServer::sendState()
         m_context->sendState(++m_serial);
 }
 
-void InputMethodServer::publishState(qreal hue, qreal saturation, qreal width, qreal height)
+void InputMethodServer::publishState(qreal hue, qreal saturation, qreal width, qreal height, bool reduceMotion)
 {
     const QString runtime = QString::fromUtf8(qgetenv("XDG_RUNTIME_DIR"));
     if (runtime.isEmpty())
@@ -364,5 +368,5 @@ void InputMethodServer::publishState(qreal hue, qreal saturation, qreal width, q
     if (!file.open(QIODevice::WriteOnly | QIODevice::Truncate))
         return;
     file.write(QByteArray::number(hue, 'f', 4) + ' ' + QByteArray::number(saturation, 'f', 4) + ' '
-               + QByteArray::number(width, 'f', 1) + ' ' + QByteArray::number(height, 'f', 1) + '\n');
+               + QByteArray::number(width, 'f', 1) + ' ' + QByteArray::number(height, 'f', 1) + ' ' + (reduceMotion ? '1' : '0') + '\n');
 }

@@ -7,6 +7,8 @@ Item {
 
     property Item viewportItem: null
     property var appController: null
+    property var covers: ({})
+    property var accentSource: null
     property real renderScale: 1
     property string fontFamily: "Inter"
     property bool reduceMotion: false
@@ -67,7 +69,6 @@ Item {
                 required property string appId
                 required property string title
                 required property url iconSource
-                required property url previewUrl
                 required property bool revealed
                 readonly property Item cardItem: card
                 width: grid.cellWidth
@@ -76,12 +77,13 @@ Item {
                 RecentAppCard {
                     id: card
                     anchors.horizontalCenter: parent.horizontalCenter
+                    cover: grid.covers[cell.appId] || ({})
+                    coverAccent: grid.accentSource ? grid.accentSource.accentFor(cell.iconSource) : "#4c565c"
                     width: grid.cardWidth
                     height: grid.cardHeight
                     appId: cell.appId
                     title: cell.title
                     iconSource: cell.iconSource
-                    previewUrl: cell.previewUrl
                     revealed: cell.revealed
                     viewportItem: grid.viewportItem
                     renderScale: grid.renderScale

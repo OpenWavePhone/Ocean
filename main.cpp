@@ -1,7 +1,12 @@
 #include <QGuiApplication>
+#include <QDBusConnection>
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QJsonArray>
+#include <QJsonDocument>
+#include <QJsonObject>
+#include <QRegularExpression>
 #include <QDebug>
 #include <QMouseEvent>
 #include <QQuickWindow>
@@ -10,6 +15,7 @@
 #include <QQmlApplicationEngine>
 #include <QQmlContext>
 #include "AppController.h"
+#include "CallController.h"
 #include "DropletInput.h"
 #include "DropletBridge.h"
 #include <QtPlugin>
@@ -22,9 +28,11 @@
 #include "AppearanceApplier.h"
 #include "UninstallController.h"
 #include "PageEdgeColor.h"
+#include "CoverServer.h"
 #include "FractionalScale.h"
 #include "InputMethodServer.h"
 #include "LayerShellServer.h"
+#include "PanelPermission.h"
 #include <OpenWave/QuickMenuBackend.h>
 #include "QuickMenuSystem.h"
 #include "PortalFileChooserBackend.h"
@@ -101,11 +109,41 @@ void configureQemuTabletPointer()
         return;
     }
 }
+
+void configureDisplayMode()
+{
+    QFile commandLine(QStringLiteral("/proc/cmdline"));
+    if (!commandLine.open(QIODevice::ReadOnly))
+        return;
+    static const QRegularExpression requested(QStringLiteral("(?:^|\\s)OPENWAVE_DISPLAY_MODE=([1-9][0-9]{2,3}x[1-9][0-9]{2,3})(?=\\s|$)"));
+    const QString mode = requested.match(QString::fromLocal8Bit(commandLine.readAll())).captured(1);
+    const QString runtime = qEnvironmentVariable("XDG_RUNTIME_DIR");
+    QFile source(qEnvironmentVariable("QT_QPA_EGLFS_KMS_CONFIG"));
+    if (mode.isEmpty() || runtime.isEmpty() || !source.open(QIODevice::ReadOnly))
+        return;
+    QJsonObject config = QJsonDocument::fromJson(source.readAll()).object();
+    QJsonArray outputs = config.value(QStringLiteral("outputs")).toArray();
+    if (outputs.isEmpty())
+        return;
+    for (qsizetype i = 0; i < outputs.size(); ++i) {
+        QJsonObject output = outputs.at(i).toObject();
+        output.insert(QStringLiteral("mode"), mode);
+        outputs.replace(i, output);
+    }
+    config.insert(QStringLiteral("outputs"), outputs);
+    QFile target(runtime + QStringLiteral("/openwave-kms.json"));
+    const QByteArray document = QJsonDocument(config).toJson();
+    if (!target.open(QIODevice::WriteOnly | QIODevice::Truncate) || target.write(document) != document.size())
+        return;
+    target.close();
+    qputenv("QT_QPA_EGLFS_KMS_CONFIG", target.fileName().toLocal8Bit());
+}
 }
 
 int main(int argc, char *argv[])
 {
     configureQemuTabletPointer();
+    configureDisplayMode();
     DropletInput::selectInputMethod();
     QGuiApplication app(argc, argv);
     DropletInput::restoreEnvironment();
@@ -118,7 +156,9 @@ int main(int argc, char *argv[])
 
     AppController controller;
     LockController lockController;
+    CallController callController(QDBusConnection::systemBus());
     PowerController powerController;
+    PanelPermission panelPermission(controller.applications());
     UninstallController uninstallController(&controller);
     QuickMenuBackend quickMenuBackend;
     QuickMenuSystem::shared()->attach(&quickMenuBackend);
@@ -147,6 +187,8 @@ int main(int argc, char *argv[])
     QObject::connect(&playbackVolume, &PlaybackVolume::adjusted, &quickMenuBackend, &QuickMenuBackend::refresh);
     QQmlApplicationEngine engine;
     qmlRegisterType<PageEdgeColor>("OpenWave.Shell", 1, 0, "PageEdgeColor");
+    engine.addImageProvider(QStringLiteral("covers"), new CoverPictureProvider);
+    qmlRegisterType<CoverServerQuickExtension>("OpenWave.Shell", 1, 0, "CoverServer");
     qmlRegisterType<FractionalScaleManagerQuickExtension>("OpenWave.Shell", 1, 0, "FractionalScaleManager");
     qmlRegisterType<InputMethodServerQuickExtension>("OpenWave.Shell", 1, 0, "InputMethodServer");
     qmlRegisterType<LayerShellServerQuickExtension>("OpenWave.Shell", 1, 0, "LayerShellServer");
@@ -164,7 +206,9 @@ int main(int argc, char *argv[])
         {QStringLiteral("dropletInput"), QVariant::fromValue(DropletInput::instance())},
         {QStringLiteral("dropletBridge"), QVariant::fromValue(&dropletBridge)},
         {QStringLiteral("lockController"), QVariant::fromValue(&lockController)},
+        {QStringLiteral("callController"), QVariant::fromValue(&callController)},
         {QStringLiteral("powerController"), QVariant::fromValue(&powerController)},
+        {QStringLiteral("panelPermission"), QVariant::fromValue(&panelPermission)},
         {QStringLiteral("phoneKeys"), QVariant::fromValue(&phoneKeys)},
         {QStringLiteral("screenshots"), QVariant::fromValue(&screenshots)},
         {QStringLiteral("orientationSensor"), QVariant::fromValue(&orientationSensor)},

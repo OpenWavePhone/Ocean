@@ -207,6 +207,43 @@ private slots:
         QTRY_VERIFY(!DropletInput::instance()->isOpen());
     }
 
+    void remoteFieldSendsTextAway()
+    {
+        DropletInput *input = DropletInput::instance();
+        QSignalSpy commits(input, &DropletInput::remoteCommit);
+        QSignalSpy keys(input, &DropletInput::remoteKey);
+        QSignalSpy dismissed(input, &DropletInput::remoteDismissed);
+
+        input->setRemoteField(true, true, true);
+        QVERIFY(input->isOpen());
+        QVERIFY(input->isRemote());
+        QVERIFY(input->isNumeric());
+        QVERIFY(input->hints() & Qt::ImhNoAutoUppercase);
+        QVERIFY(input->hints() & Qt::ImhHiddenText);
+        QVERIFY(input->field() == nullptr);
+
+        item("plain")->forceActiveFocus();
+        QGuiApplication::inputMethod()->hide();
+        QTest::qWait(300);
+        QVERIFY(input->isOpen());
+
+        input->commit(QStringLiteral("abc"));
+        input->press(Qt::Key_Backspace);
+        QCOMPARE(commits.size(), 1);
+        QCOMPARE(commits.first().first().toString(), QStringLiteral("abc"));
+        QCOMPARE(keys.size(), 1);
+
+        input->dismiss();
+        QVERIFY(!input->isOpen());
+        QVERIFY(!input->isRemote());
+        QCOMPARE(dismissed.size(), 1);
+
+        input->setRemoteField(true, false, false);
+        input->setRemoteField(false, false, false);
+        QVERIFY(!input->isOpen());
+        QCOMPARE(dismissed.size(), 1);
+    }
+
     void dismissThenShowAgain()
     {
         item("text")->forceActiveFocus();
