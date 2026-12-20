@@ -36,23 +36,10 @@
 #include <OpenWave/QuickMenuBackend.h>
 #include "QuickMenuSystem.h"
 #include "PortalFileChooserBackend.h"
-#include "../../userspace/qa/PortalShellHarness.h"
-#include "../../userspace/qa/PowerShellHarness.h"
-#include "../../userspace/qa/KeyboardHarness.h"
-#include "../../userspace/qa/BrowserActionsShellHarness.h"
-#include "../../userspace/qa/GaplessPromptHarness.h"
-#include "../../userspace/qa/UnarchiverHarness.h"
-#include "../../userspace/qa/GalleryPromptHarness.h"
-#include "../../userspace/qa/WaydroidShellHarness.h"
-#include "../../userspace/qa/UninstallTimingHarness.h"
-#include "../../userspace/qa/QuickMenuHarness.h"
 #include "../OceanFiles/FilesBackend.h"
 #include <OpenWave/TimeBackend.h>
 #include <OpenWave/WallpaperClient.h>
 #include <OpenWave/PromptRendererBackend.h>
-#ifdef OPENWAVE_PERMISSION_TESTS
-#include "../../userspace/daemons/permissiond/tests/ShellHarness.h"
-#endif
 
 Q_IMPORT_PLUGIN(DropletInputContextPlugin)
 
@@ -292,19 +279,6 @@ int main(int argc, char *argv[])
         });
     }
     engine.loadFromModule("OceanLauncher", "Main");
-    installPortalShellHarness(&app, &engine, &portalBackend, &portalFilesBackend);
-    installPowerShellHarness(&app, &engine, &promptBackend);
-    installKeyboardHarness(&app, &engine, true);
-    installBrowserActionsShellHarness(&app, &engine, &promptBackend, &portalBackend);
-    installWaydroidShellHarness(&app, &engine);
-    installUninstallTimingHarness(&app, &controller);
-    installQuickMenuHarness(&app, &engine);
-    installGaplessPromptHarness(&app, &promptBackend);
-    installUnarchiverHarness(&app, &engine, &promptBackend, &portalBackend);
-    installGalleryPromptHarness(&app, &promptBackend);
-#ifdef OPENWAVE_PERMISSION_TESTS
-    installPermissionHarness(&app, &controller, &promptBackend, &portalBackend);
-#endif
 
     return QGuiApplication::exec();
 }

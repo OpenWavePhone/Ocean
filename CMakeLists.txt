@@ -183,10 +183,5 @@ install(FILES assets/fonts/Inter-Regular.otf assets/fonts/Inter-Light.otf
 install(FILES assets/fonts/Inter-LICENSE.txt assets/fonts/Inter-Apache-2.0.txt
         DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ocean-launcher/Inter)
 
-option(OPENWAVE_PERMISSION_TESTS "Enable the test-only permission integration driver" OFF)
-if(OPENWAVE_PERMISSION_TESTS)
-    set_property(SOURCE main.cpp APPEND PROPERTY COMPILE_DEFINITIONS OPENWAVE_PERMISSION_TESTS)
-endif()
-
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/OpenWaveBundle.cmake")
 openwave_install_bundle(appOceanLauncher com.openwave.shell SYSTEM)
