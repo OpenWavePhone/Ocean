@@ -2,43 +2,7 @@
 
 #include "../OceanPhone/DialNumber.h"
 
-#include <QDBusArgument>
-#include <QDBusObjectPath>
-#include <QDBusPendingCallWatcher>
-#include <QDBusServiceWatcher>
-#include <QDBusVariant>
-#include <QDebug>
-
 namespace {
-
-const QString Service = QStringLiteral("org.ofono");
-const QString Manager = QStringLiteral("org.ofono.Manager");
-const QString Calls = QStringLiteral("org.ofono.VoiceCallManager");
-const QString VoiceCall = QStringLiteral("org.ofono.VoiceCall");
-
-struct Entry {
-    QString path;
-    QVariantMap properties;
-};
-
-QList<Entry> entries(const QDBusMessage &reply)
-{
-    QList<Entry> list;
-    if (reply.type() != QDBusMessage::ReplyMessage || reply.arguments().isEmpty())
-        return list;
-    const QDBusArgument argument = reply.arguments().constFirst().value<QDBusArgument>();
-    argument.beginArray();
-    while (!argument.atEnd()) {
-        QDBusObjectPath path;
-        QVariantMap properties;
-        argument.beginStructure();
-        argument >> path >> properties;
-        argument.endStructure();
-        list.append({path.path(), properties});
-    }
-    argument.endArray();
-    return list;
-}
 
 int rank(const QString &state)
 {
@@ -73,24 +37,13 @@ QString shown(const QString &state)
 
 }
 
-CallController::CallController(const QDBusConnection &bus, QObject *parent)
-    : QObject(parent), m_bus(bus)
+CallController::CallController(Radio *radio, QObject *parent)
+    : QObject(parent), m_radio(radio)
 {
     m_tick.setInterval(250);
     connect(&m_tick, &QTimer::timeout, this, &CallController::update);
-    auto *watcher = new QDBusServiceWatcher(Service, m_bus,
-                                            QDBusServiceWatcher::WatchForOwnerChange, this);
-    connect(watcher, &QDBusServiceWatcher::serviceOwnerChanged,
-            this, &CallController::serviceChanged);
-    m_bus.connect(Service, QString(), Manager, QStringLiteral("ModemAdded"),
-                  this, SLOT(modemAdded()));
-    m_bus.connect(Service, QString(), Calls, QStringLiteral("CallAdded"),
-                  this, SLOT(callAdded(QDBusMessage)));
-    m_bus.connect(Service, QString(), Calls, QStringLiteral("CallRemoved"),
-                  this, SLOT(callRemoved(QDBusMessage)));
-    m_bus.connect(Service, QString(), VoiceCall, QStringLiteral("PropertyChanged"),
-                  this, SLOT(propertyChanged(QDBusMessage)));
-    reload();
+    connect(m_radio, &Radio::changed, this, &CallController::sync);
+    sync();
 }
 
 QString CallController::state() const
@@ -111,13 +64,13 @@ int CallController::seconds() const
 void CallController::answer()
 {
     if (m_state == QStringLiteral("incoming"))
-        ask(m_current, VoiceCall, QStringLiteral("Answer"), {});
+        m_radio->control(m_current, QStringLiteral("answer"));
 }
 
 void CallController::hangUp()
 {
     if (!m_current.isEmpty())
-        ask(m_current, VoiceCall, QStringLiteral("Hangup"), {});
+        m_radio->control(m_current, QStringLiteral("hangup"));
 }
 
 void CallController::sendTone(const QString &tone)
@@ -125,98 +78,32 @@ void CallController::sendTone(const QString &tone)
     if (m_state != QStringLiteral("active") || tone.size() != 1
         || !QStringLiteral("0123456789*#").contains(tone))
         return;
-    ask(m_modem, Calls, QStringLiteral("SendTones"), {tone});
+    m_radio->control(m_radio->state().modem, QStringLiteral("send_tones"), {{QStringLiteral("tones"), tone}});
 }
 
 void CallController::redial(const QString &number)
 {
-    if (!m_calls.isEmpty() || m_modem.isEmpty())
+    const QString modem = m_radio->state().modem;
+    if (!m_calls.isEmpty() || modem.isEmpty())
         return;
     QString digits = number;
     digits.remove(QLatin1Char(' '));
     if (!digits.isEmpty())
-        ask(m_modem, Calls, QStringLiteral("Dial"), {digits, QString()});
+        m_radio->control(modem, QStringLiteral("dial"), {{QStringLiteral("number"), digits}});
 }
 
-void CallController::serviceChanged()
+void CallController::sync()
 {
-    ++m_generation;
-    m_calls.clear();
-    m_modem.clear();
-    update();
-    reload();
-}
-
-void CallController::modemAdded()
-{
-    reload();
-}
-
-void CallController::reload()
-{
-    ask(QStringLiteral("/"), Manager, QStringLiteral("GetModems"), {},
-        [this](const QDBusMessage &reply) {
-            for (const Entry &modem : entries(reply)) {
-                if (m_modem.isEmpty())
-                    m_modem = modem.path;
-                ask(modem.path, Calls, QStringLiteral("GetCalls"), {},
-                    [this](const QDBusMessage &calls) {
-                        for (const Entry &call : entries(calls))
-                            add(call.path, call.properties);
-                        update();
-                    });
-            }
-        });
-}
-
-void CallController::add(const QString &path, const QVariantMap &properties)
-{
-    Call &call = m_calls[path];
-    call.state = properties.value(QStringLiteral("State")).toString();
-    call.raw = properties.value(QStringLiteral("LineIdentification")).toString();
-    if (call.raw == QStringLiteral("withheld"))
-        call.raw.clear();
-    call.number = DialNumber::format(call.raw);
-    if (call.state == QStringLiteral("active") && !call.answered.isValid())
-        call.answered.start();
-}
-
-void CallController::callAdded(const QDBusMessage &message)
-{
-    if (message.arguments().size() != 2)
-        return;
-    m_modem = message.path();
-    QVariantMap properties;
-    message.arguments().at(1).value<QDBusArgument>() >> properties;
-    add(message.arguments().at(0).value<QDBusObjectPath>().path(), properties);
-    update();
-}
-
-void CallController::callRemoved(const QDBusMessage &message)
-{
-    if (message.arguments().size() != 1)
-        return;
-    m_calls.remove(message.arguments().at(0).value<QDBusObjectPath>().path());
-    update();
-}
-
-void CallController::propertyChanged(const QDBusMessage &message)
-{
-    const auto call = m_calls.find(message.path());
-    if (call == m_calls.end() || message.arguments().size() != 2)
-        return;
-    const QString name = message.arguments().at(0).toString();
-    const QString value = message.arguments().at(1).value<QDBusVariant>().variant().toString();
-    if (name == QStringLiteral("State")) {
-        call->state = value;
-        if (value == QStringLiteral("active") && !call->answered.isValid())
-            call->answered.start();
-    } else if (name == QStringLiteral("LineIdentification")) {
-        call->raw = value == QStringLiteral("withheld") ? QString() : value;
-        call->number = DialNumber::format(call->raw);
-    } else {
-        return;
+    QMap<QString, Call> calls;
+    for (const Radio::Call &seen : m_radio->state().calls) {
+        Call call = m_calls.value(seen.id);
+        call.state = seen.status;
+        call.number = DialNumber::format(seen.number);
+        if (call.state == QStringLiteral("active") && !call.answered.isValid())
+            call.answered.start();
+        calls.insert(seen.id, call);
     }
+    m_calls = calls;
     update();
 }
 
@@ -259,26 +146,4 @@ void CallController::update()
     m_state = state;
     m_number = number;
     emit callChanged();
-}
-
-void CallController::ask(const QString &path, const QString &interface, const QString &method,
-                         const QVariantList &arguments,
-                         const std::function<void(const QDBusMessage &)> &done)
-{
-    QDBusMessage message = QDBusMessage::createMethodCall(Service, path, interface, method);
-    message.setArguments(arguments);
-    message.setAutoStartService(false);
-    auto *watcher = new QDBusPendingCallWatcher(m_bus.asyncCall(message, 30000), this);
-    connect(watcher, &QDBusPendingCallWatcher::finished, this,
-            [this, done, method, generation = m_generation](QDBusPendingCallWatcher *finished) {
-                finished->deleteLater();
-                if (generation != m_generation)
-                    return;
-                const QDBusMessage reply = finished->reply();
-                if (reply.type() == QDBusMessage::ErrorMessage
-                    && method != QStringLiteral("GetCalls") && method != QStringLiteral("GetModems"))
-                    qWarning() << "Ocean call request failed:" << method << reply.errorName();
-                if (done)
-                    done(reply);
-            });
 }

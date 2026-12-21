@@ -16,6 +16,7 @@
 #include <QQmlContext>
 #include "AppController.h"
 #include "CallController.h"
+#include "../OceanPhone/HalfRadio.h"
 #include "DropletInput.h"
 #include "DropletBridge.h"
 #include <QtPlugin>
@@ -143,7 +144,8 @@ int main(int argc, char *argv[])
 
     AppController controller;
     LockController lockController;
-    CallController callController(QDBusConnection::systemBus());
+    HalfRadio radio;
+    CallController callController(&radio);
     PowerController powerController;
     PanelPermission panelPermission(controller.applications());
     UninstallController uninstallController(&controller);

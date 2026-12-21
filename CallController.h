@@ -1,15 +1,12 @@
 #pragma once
 
-#include <QDBusConnection>
-#include <QDBusMessage>
+#include "../OceanPhone/Radio.h"
+
 #include <QElapsedTimer>
 #include <QMap>
 #include <QObject>
 #include <QString>
 #include <QTimer>
-#include <QVariantList>
-
-#include <functional>
 
 class CallController : public QObject
 {
@@ -19,7 +16,7 @@ class CallController : public QObject
     Q_PROPERTY(int seconds READ seconds NOTIFY secondsChanged)
 
 public:
-    explicit CallController(const QDBusConnection &bus, QObject *parent = nullptr);
+    explicit CallController(Radio *radio, QObject *parent = nullptr);
 
     QString state() const;
     QString number() const;
@@ -34,36 +31,22 @@ signals:
     void callChanged();
     void secondsChanged();
 
-private slots:
-    void serviceChanged();
-    void modemAdded();
-    void callAdded(const QDBusMessage &message);
-    void callRemoved(const QDBusMessage &message);
-    void propertyChanged(const QDBusMessage &message);
-
 private:
     struct Call {
         QString state;
         QString number;
-        QString raw;
         QElapsedTimer answered;
     };
 
-    void reload();
-    void add(const QString &path, const QVariantMap &properties);
+    void sync();
     void update();
     QString current() const;
-    void ask(const QString &path, const QString &interface, const QString &method,
-             const QVariantList &arguments,
-             const std::function<void(const QDBusMessage &)> &done = {});
 
-    QDBusConnection m_bus;
+    Radio *m_radio;
     QMap<QString, Call> m_calls;
-    QString m_modem;
     QString m_state;
     QString m_number;
     QString m_current;
     QTimer m_tick;
     int m_seconds = 0;
-    quint64 m_generation = 0;
 };

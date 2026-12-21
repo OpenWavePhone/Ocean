@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(GNUInstallDirs)
 
 find_package(Qt6 6.10 REQUIRED COMPONENTS Quick QuickControls2 Svg WaylandCompositor Network DBus GuiPrivate)
-find_package(OpenWaveSDK REQUIRED COMPONENTS Controls Fonts Theme Applications Wallpaper Time Prompts SystemControls ApplicationData Identity)
+find_package(OpenWaveSDK REQUIRED COMPONENTS Controls Fonts Theme Applications Wallpaper Time Prompts SystemControls ApplicationData Identity Half)
 qt_standard_project_setup(REQUIRES 6.10)
 if(NOT TARGET openwave-quickmenu)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../userspace/quickmenu" quickmenu)
@@ -21,6 +21,7 @@ qt_add_executable(appOceanLauncher main.cpp AppController.cpp AppController.h De
     FractionalScale.cpp FractionalScale.h CoverServer.cpp CoverServer.h InputMethodServer.cpp InputMethodServer.h LayerShellServer.cpp LayerShellServer.h PanelPermission.cpp PanelPermission.h PortalFileChooserBackend.cpp PortalFileChooserBackend.h PowerController.cpp PowerController.h AppearanceApplier.cpp AppearanceApplier.h UninstallController.cpp UninstallController.h
     ../OceanFiles/FilesBackend.cpp ../OceanFiles/FilesBackend.h
     CallController.cpp CallController.h ../OceanPhone/DialNumber.cpp ../OceanPhone/DialNumber.h
+    ../OceanPhone/Radio.h ../OceanPhone/HalfRadio.cpp ../OceanPhone/HalfRadio.h
     DropletInput.cpp DropletInput.h DropletBridge.cpp DropletBridge.h
     PhoneKeys.cpp PhoneKeys.h Screenshots.cpp Screenshots.h
     PlaybackVolume.cpp PlaybackVolume.h
@@ -162,7 +163,7 @@ target_link_libraries(appOceanLauncher
     PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::WaylandCompositor Qt6::Network Qt6::DBus Qt6::GuiPrivate OpenWave::Identity
             openwave-quickmenuplugin openwave-quickmenu
 )
-target_link_libraries(appOceanLauncher PRIVATE OpenWave::Controls OpenWave::Fonts OpenWave::Theme OpenWave::Applications OpenWave::Wallpaper OpenWave::Time OpenWave::Prompts OpenWave::SystemControls OpenWave::ApplicationData)
+target_link_libraries(appOceanLauncher PRIVATE OpenWave::Controls OpenWave::Fonts OpenWave::Theme OpenWave::Applications OpenWave::Wallpaper OpenWave::Time OpenWave::Prompts OpenWave::SystemControls OpenWave::ApplicationData OpenWave::Half)
 if(CMAKE_CROSSCOMPILING)
     target_include_directories(appOceanLauncher PRIVATE
         "${CMAKE_SYSROOT}/usr/include/glib-2.0"

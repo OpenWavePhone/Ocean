@@ -1,6 +1,6 @@
 #include "../../CallController.h"
+#include "../../../OceanPhone/tests/FakeRadio.h"
 
-#include <QProcess>
 #include <QSignalSpy>
 #include <QTest>
 
@@ -23,55 +23,21 @@ private slots:
     void serviceGone();
 
 private:
-    void start(const QString &options = QStringLiteral("{}"));
-    void stop();
-    void tell(const QString &command);
-    QByteArray report();
     void settle();
-    std::unique_ptr<QProcess> m_fake;
+    std::unique_ptr<FakeRadio> m_radio;
     std::unique_ptr<CallController> m_calls;
 };
 
 void CallControllerTest::init()
 {
-    m_calls = std::make_unique<CallController>(QDBusConnection::sessionBus());
+    m_radio = std::make_unique<FakeRadio>();
+    m_calls = std::make_unique<CallController>(m_radio.get());
 }
 
 void CallControllerTest::cleanup()
 {
     m_calls.reset();
-    stop();
-}
-
-void CallControllerTest::start(const QString &options)
-{
-    m_fake = std::make_unique<QProcess>();
-    m_fake->setProcessChannelMode(QProcess::ForwardedErrorChannel);
-    m_fake->start(QStringLiteral(PYTHON), {QStringLiteral("-B"), QStringLiteral(FAKE_OFONO), options});
-    QVERIFY(m_fake->waitForReadyRead(5000));
-    QCOMPARE(m_fake->readLine().trimmed(), QByteArray("ready"));
-}
-
-void CallControllerTest::stop()
-{
-    if (!m_fake)
-        return;
-    m_fake->closeWriteChannel();
-    QVERIFY(m_fake->waitForFinished(5000));
-    m_fake.reset();
-}
-
-void CallControllerTest::tell(const QString &command)
-{
-    m_fake->write(command.toUtf8() + '\n');
-    QVERIFY(m_fake->waitForReadyRead(5000));
-    QCOMPARE(m_fake->readLine().trimmed(), QByteArray("ok"));
-}
-
-QByteArray CallControllerTest::report()
-{
-    m_fake->write("report\n");
-    return m_fake->waitForReadyRead(5000) ? m_fake->readLine().trimmed() : QByteArray();
+    m_radio.reset();
 }
 
 void CallControllerTest::settle()
@@ -81,10 +47,10 @@ void CallControllerTest::settle()
 
 void CallControllerTest::incomingAnsweredAndEnded()
 {
-    start();
+    m_radio->start();
     settle();
     QCOMPARE(m_calls->state(), QString());
-    tell(QStringLiteral("{\"call\": \"incoming\", \"line\": \"5551234567\"}"));
+    m_radio->setCall(QStringLiteral("incoming"), QStringLiteral("5551234567"));
     QTRY_COMPARE(m_calls->state(), QStringLiteral("incoming"));
     QVERIFY(m_calls->number().endsWith(QStringLiteral("4567")));
     const QString number = m_calls->number();
@@ -94,81 +60,81 @@ void CallControllerTest::incomingAnsweredAndEnded()
     m_calls->hangUp();
     QTRY_COMPARE(m_calls->state(), QString());
     QCOMPARE(m_calls->number(), number);
-    QCOMPARE(report(), QByteArray("[\"answer\", \"end\"]"));
+    QCOMPARE(m_radio->log, (QStringList{QStringLiteral("answer"), QStringLiteral("end")}));
 }
 
 void CallControllerTest::declined()
 {
-    start();
-    tell(QStringLiteral("{\"call\": \"incoming\"}"));
+    m_radio->start();
+    m_radio->setCall(QStringLiteral("incoming"));
     QTRY_COMPARE(m_calls->state(), QStringLiteral("incoming"));
     m_calls->hangUp();
     QTRY_COMPARE(m_calls->state(), QString());
-    QCOMPARE(report(), QByteArray("[\"end\"]"));
+    QCOMPARE(m_radio->log, QStringList{QStringLiteral("end")});
 }
 
 void CallControllerTest::outgoing()
 {
-    start();
-    tell(QStringLiteral("{\"call\": \"dialing\"}"));
+    m_radio->start();
+    m_radio->setCall(QStringLiteral("dialing"));
     QTRY_COMPARE(m_calls->state(), QStringLiteral("calling"));
-    tell(QStringLiteral("{\"call\": \"alerting\"}"));
+    m_radio->setCall(QStringLiteral("alerting"));
     settle();
     QCOMPARE(m_calls->state(), QStringLiteral("calling"));
     m_calls->answer();
-    tell(QStringLiteral("{\"call\": \"active\"}"));
+    m_radio->setCall(QStringLiteral("active"));
     QTRY_COMPARE(m_calls->state(), QStringLiteral("active"));
-    tell(QStringLiteral("{\"call\": \"held\"}"));
+    m_radio->setCall(QStringLiteral("held"));
     settle();
     QCOMPARE(m_calls->state(), QStringLiteral("active"));
-    QCOMPARE(report(), QByteArray("[]"));
+    QVERIFY(m_radio->log.isEmpty());
 }
 
 void CallControllerTest::callAlreadyPresent()
 {
-    start(QStringLiteral("{\"call\": \"incoming\"}"));
+    m_radio->start(QStringLiteral("incoming"));
     QTRY_COMPARE(m_calls->state(), QStringLiteral("incoming"));
 }
 
 void CallControllerTest::withheldNumber()
 {
-    start();
-    tell(QStringLiteral("{\"call\": \"incoming\", \"line\": \"withheld\"}"));
+    m_radio->start();
+    m_radio->setCall(QStringLiteral("incoming"), QStringLiteral(""));
     QTRY_COMPARE(m_calls->state(), QStringLiteral("incoming"));
     QCOMPARE(m_calls->number(), QString());
 }
 
 void CallControllerTest::tonesOnlyWhileActive()
 {
-    start();
-    tell(QStringLiteral("{\"call\": \"incoming\"}"));
+    m_radio->start();
+    m_radio->setCall(QStringLiteral("incoming"));
     QTRY_COMPARE(m_calls->state(), QStringLiteral("incoming"));
     m_calls->sendTone(QStringLiteral("1"));
-    tell(QStringLiteral("{\"call\": \"active\"}"));
+    m_radio->setCall(QStringLiteral("active"));
     QTRY_COMPARE(m_calls->state(), QStringLiteral("active"));
     m_calls->sendTone(QStringLiteral("5"));
     m_calls->sendTone(QStringLiteral("x"));
     m_calls->sendTone(QStringLiteral("#"));
-    QTRY_COMPARE(report(), QByteArray("[\"tone 5\", \"tone #\"]"));
+    QTRY_COMPARE(m_radio->log, (QStringList{QStringLiteral("tone 5"), QStringLiteral("tone #")}));
 }
 
 void CallControllerTest::redial()
 {
-    start();
+    m_radio->start();
     settle();
     m_calls->redial(QStringLiteral("+1 555 123 4567"));
     QTRY_COMPARE(m_calls->state(), QStringLiteral("calling"));
-    QVERIFY(report().contains("dial +15551234567"));
+    QVERIFY(m_radio->log.contains(QStringLiteral("dial +15551234567")));
     m_calls->redial(QStringLiteral("123"));
     settle();
-    QVERIFY(!report().contains("dial 123\""));
+    QVERIFY(!m_radio->log.contains(QStringLiteral("dial 123")));
 }
 
 void CallControllerTest::serviceGone()
 {
-    start(QStringLiteral("{\"call\": \"active\"}"));
+    m_radio->start(QStringLiteral("active"));
     QTRY_COMPARE(m_calls->state(), QStringLiteral("active"));
-    stop();
+    m_radio->stop();
     QTRY_COMPARE(m_calls->state(), QString());
 }
 
