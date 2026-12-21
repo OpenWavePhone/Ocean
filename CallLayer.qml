@@ -589,26 +589,39 @@ FocusScope {
                         font.weight: Font.Light
                     }
 
-                    Column {
+                    Press {
+                        id: muteButton
                         objectName: "callMute"
+                        readonly property bool ready: !!root.controller && root.controller.audioReady === true
+                        readonly property bool muted: ready && root.controller.muted === true
                         x: 37
-                        y: 216
+                        y: 208
                         width: 86
-                        spacing: 3
-                        opacity: 0.35
+                        height: 56
+                        enabled: ready && root.phase === "active"
+                        opacity: !ready ? 0.35 : pressed ? 0.6 : (root.phase === "active" ? 1 : 0.5)
+                        onClicked: root.controller.toggleMute()
 
-                        CallGlyph {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: 23
-                            height: 23
-                            path: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"
-                        }
-
-                        Caption {
+                        Column {
+                            y: 8
                             width: parent.width
-                            text: qsTr("mute")
-                            font.pixelSize: 14
-                            font.weight: Font.Light
+                            spacing: 3
+
+                            CallGlyph {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 23
+                                height: 23
+                                stroke: muteButton.muted ? root.accent : "white"
+                                path: "M12 3a3 3 0 0 0-3 3v6a3 3 0 0 0 6 0V6a3 3 0 0 0-3-3zM5 11a7 7 0 0 0 14 0M12 18v3"
+                            }
+
+                            Caption {
+                                width: parent.width
+                                text: muteButton.muted ? qsTr("muted") : qsTr("mute")
+                                color: muteButton.muted ? root.accent : "white"
+                                font.pixelSize: 14
+                                font.weight: Font.Light
+                            }
                         }
                     }
 

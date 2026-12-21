@@ -61,6 +61,24 @@ int CallController::seconds() const
     return m_seconds;
 }
 
+bool CallController::audioReady() const
+{
+    return !m_radio->state().audio.isEmpty();
+}
+
+bool CallController::muted() const
+{
+    return m_radio->state().micMuted;
+}
+
+void CallController::toggleMute()
+{
+    const Radio::State &state = m_radio->state();
+    if (state.audio.isEmpty() || m_state != QStringLiteral("active"))
+        return;
+    m_radio->control(state.audio, QStringLiteral("set_mic_mute"), {{QStringLiteral("muted"), !state.micMuted}});
+}
+
 void CallController::answer()
 {
     if (m_state == QStringLiteral("incoming"))
@@ -105,6 +123,34 @@ void CallController::sync()
     }
     m_calls = calls;
     update();
+    route();
+}
+
+void CallController::route()
+{
+    const Radio::State &state = m_radio->state();
+    const bool ready = !state.audio.isEmpty();
+    if (ready != !m_audio.isEmpty() || state.micMuted != m_muted || state.audio != m_audio) {
+        if (state.audio != m_audio)
+            m_requestedMode.clear();
+        m_audio = state.audio;
+        m_muted = state.micMuted;
+        emit audioChanged();
+    }
+    if (!ready)
+        return;
+    const QString wanted = m_state == QStringLiteral("calling") || m_state == QStringLiteral("active")
+        ? QStringLiteral("in_call") : QStringLiteral("normal");
+    if (!state.micMuted)
+        m_unmuting = false;
+    if (wanted == QStringLiteral("normal") && state.micMuted && !m_unmuting) {
+        m_unmuting = true;
+        m_radio->control(state.audio, QStringLiteral("set_mic_mute"), {{QStringLiteral("muted"), false}});
+    }
+    if (wanted == m_requestedMode || (m_requestedMode.isEmpty() && state.audioMode == wanted))
+        return;
+    m_requestedMode = wanted;
+    m_radio->control(state.audio, QStringLiteral("set_mode"), {{QStringLiteral("mode"), wanted}});
 }
 
 QString CallController::current() const

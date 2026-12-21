@@ -14,6 +14,8 @@ class CallController : public QObject
     Q_PROPERTY(QString state READ state NOTIFY callChanged)
     Q_PROPERTY(QString number READ number NOTIFY callChanged)
     Q_PROPERTY(int seconds READ seconds NOTIFY secondsChanged)
+    Q_PROPERTY(bool audioReady READ audioReady NOTIFY audioChanged)
+    Q_PROPERTY(bool muted READ muted NOTIFY audioChanged)
 
 public:
     explicit CallController(Radio *radio, QObject *parent = nullptr);
@@ -21,15 +23,19 @@ public:
     QString state() const;
     QString number() const;
     int seconds() const;
+    bool audioReady() const;
+    bool muted() const;
 
     Q_INVOKABLE void answer();
     Q_INVOKABLE void hangUp();
     Q_INVOKABLE void sendTone(const QString &tone);
     Q_INVOKABLE void redial(const QString &number);
+    Q_INVOKABLE void toggleMute();
 
 signals:
     void callChanged();
     void secondsChanged();
+    void audioChanged();
 
 private:
     struct Call {
@@ -40,6 +46,7 @@ private:
 
     void sync();
     void update();
+    void route();
     QString current() const;
 
     Radio *m_radio;
@@ -49,4 +56,8 @@ private:
     QString m_current;
     QTimer m_tick;
     int m_seconds = 0;
+    QString m_requestedMode;
+    QString m_audio;
+    bool m_muted = false;
+    bool m_unmuting = false;
 };

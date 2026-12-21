@@ -14,6 +14,8 @@ Item {
         property string number: ""
         property int seconds: 0
         property var log: []
+        property bool audioReady: false
+        property bool muted: false
         signal callChanged()
 
         function ring(next, line) {
@@ -25,6 +27,7 @@ Item {
         function answer() { log.push("answer"); ring("active") }
         function hangUp() { log.push("end"); ring("") }
         function sendTone(key) { log.push("tone " + key) }
+        function toggleMute() { log.push("mute"); muted = !muted }
         function redial(target) { log.push("redial " + target); ring("calling", target) }
     }
 
@@ -169,6 +172,33 @@ Item {
             compare(findChild(layer, "callTyped").text, "5#")
             tap("callHidePad")
             tryCompare(findChild(layer, "callCard"), "height", 334)
+        }
+
+        function test_mute_is_inert_without_an_audio_device() {
+            controller.audioReady = false
+            controller.ring("active", "123")
+            const mute = findChild(layer, "callMute")
+            compare(mute.enabled, false)
+            compare(mute.opacity, 0.35)
+            tap("callMute")
+            compare(controller.log, [])
+        }
+
+        function test_mute_toggles_during_a_call() {
+            controller.audioReady = true
+            controller.muted = false
+            controller.ring("calling", "123")
+            compare(findChild(layer, "callMute").enabled, false)
+            controller.ring("active")
+            const mute = findChild(layer, "callMute")
+            tryCompare(mute, "enabled", true)
+            tap("callMute")
+            compare(controller.log, ["mute"])
+            tryCompare(mute, "muted", true)
+            tap("callMute")
+            compare(controller.log, ["mute", "mute"])
+            tryCompare(mute, "muted", false)
+            controller.audioReady = false
         }
 
         function test_new_call_replaces_the_ended_card() {

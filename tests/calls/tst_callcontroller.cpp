@@ -21,6 +21,9 @@ private slots:
     void tonesOnlyWhileActive();
     void redial();
     void serviceGone();
+    void audioFollowsTheCall();
+    void muteNeedsAnActiveCall();
+    void noAudioDevice();
 
 private:
     void settle();
@@ -136,6 +139,66 @@ void CallControllerTest::serviceGone()
     QTRY_COMPARE(m_calls->state(), QStringLiteral("active"));
     m_radio->stop();
     QTRY_COMPARE(m_calls->state(), QString());
+}
+
+void CallControllerTest::audioFollowsTheCall()
+{
+    m_radio->start();
+    m_radio->startAudio();
+    settle();
+    QVERIFY(m_calls->audioReady());
+    QVERIFY(!m_calls->muted());
+    m_radio->setCall(QStringLiteral("incoming"), QStringLiteral("5551234567"));
+    QTRY_COMPARE(m_calls->state(), QStringLiteral("incoming"));
+    settle();
+    QVERIFY(!m_radio->log.contains(QStringLiteral("mode in_call")));
+    m_calls->answer();
+    QTRY_COMPARE(m_calls->state(), QStringLiteral("active"));
+    QTRY_VERIFY(m_radio->log.contains(QStringLiteral("mode in_call")));
+    QCOMPARE(m_radio->log.count(QStringLiteral("mode in_call")), 1);
+    QSignalSpy changes(m_calls.get(), &CallController::audioChanged);
+    m_calls->toggleMute();
+    QTRY_VERIFY(m_calls->muted());
+    QVERIFY(m_radio->log.contains(QStringLiteral("mute 1")));
+    QVERIFY(!changes.isEmpty());
+    m_calls->toggleMute();
+    QTRY_VERIFY(!m_calls->muted());
+    QVERIFY(m_radio->log.contains(QStringLiteral("mute 0")));
+    m_calls->toggleMute();
+    QTRY_VERIFY(m_calls->muted());
+    m_calls->hangUp();
+    QTRY_COMPARE(m_calls->state(), QString());
+    QTRY_VERIFY(m_radio->log.contains(QStringLiteral("mode normal")));
+    QTRY_VERIFY(!m_calls->muted());
+    QCOMPARE(m_radio->log.count(QStringLiteral("mode normal")), 1);
+}
+
+void CallControllerTest::muteNeedsAnActiveCall()
+{
+    m_radio->start();
+    m_radio->startAudio();
+    settle();
+    m_calls->toggleMute();
+    settle();
+    QVERIFY(!m_calls->muted());
+    QVERIFY(!m_radio->log.contains(QStringLiteral("mute 1")));
+    m_radio->setCall(QStringLiteral("incoming"), QStringLiteral("5551234567"));
+    QTRY_COMPARE(m_calls->state(), QStringLiteral("incoming"));
+    m_calls->toggleMute();
+    settle();
+    QVERIFY(!m_radio->log.contains(QStringLiteral("mute 1")));
+}
+
+void CallControllerTest::noAudioDevice()
+{
+    m_radio->start(QStringLiteral("active"));
+    QTRY_COMPARE(m_calls->state(), QStringLiteral("active"));
+    QVERIFY(!m_calls->audioReady());
+    m_calls->toggleMute();
+    settle();
+    QVERIFY(!m_calls->muted());
+    QVERIFY(m_radio->log.filter(QStringLiteral("mode")).isEmpty());
+    QVERIFY(m_radio->log.filter(QStringLiteral("mute")).isEmpty());
 }
 
 QTEST_GUILESS_MAIN(CallControllerTest)
