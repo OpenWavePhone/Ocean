@@ -129,7 +129,7 @@ The shell draws with the device's own OpenGL ES driver into Android buffers, and
 | Service settings | `config/display/android-display.conf` | drop-in for `openwave-ocean.service` |
 | `libhwc2_compat_layer.so` and a libhybris-aware `libc.so` and `libdl.so` | **not in this tree**: built with the device's Android version | `/usr/lib64/hybris/android`, or Android's `/system/lib64` |
 
-The last row is what makes one shell work with every composer version: that library is built with the device's Android and speaks whatever HIDL or AIDL composer it has. For Android 14, `ThunderOS-backups/hybris-spike-20261219/halium-patches` has the bionic patches; the finished Android build in `/mnt/aosp/out` has the compat library.
+The last row is what makes one shell work with every composer version: that library is built with the device's Android and speaks whatever HIDL or AIDL composer it has. For Android 14, the bionic patches are in the `halium-14.0` branch of [Halium/hybris-patches](https://github.com/Halium/hybris-patches). The compat library comes from an Android build with those patches; neither is published here.
 
 ### Build
 
@@ -173,11 +173,11 @@ HALF runs all its Android services in one domain, `openwave_half_guest_t`, so th
 
 ### What the experiment showed
 
-The experiment of 2026-12-19, `ThunderOS-backups/hybris-spike-20261219`, used the same libhybris and plugin on an x86_64 Cuttlefish device. OceanShell ran at 720x1280, and a Qt test window at 52 to 60 frames per second with touch. OpenWave's SELinux policy was not active there, and the kernel had no Landlock, so sandboxed applications (Calculator, Photos, Browser) were refused.
+The experiment of 2026-12-19 used the same libhybris and plugin on an x86_64 Cuttlefish device. OceanShell ran at 720x1280, and a Qt test window at 52 to 60 frames per second with touch. OpenWave's SELinux policy was not active there, and the kernel had no Landlock, so sandboxed applications (Calculator, Photos, Browser) were refused.
 
 ### What is still missing
 
-1. **The graphics services.** HALF's Android runtime can pass devices to Android and start any service named in its `android.conf` (see "Android backend" in `userspace/half/README.md`), but no configuration names a composer or an allocator yet, because the names differ per device. Vendor services packaged as `.apex` files, as in the Android 14 Cuttlefish build in `/mnt/aosp/out`, cannot be started: the runtime mounts only the unpacked APEXes of the system image.
+1. **The graphics services.** HALF's Android runtime can pass devices to Android and start any service named in its `android.conf` (see "Android backend" in `userspace/half/README.md`), but no configuration names a composer or an allocator yet, because the names differ per device. Vendor services packaged as `.apex` files, as in Android 14 for Cuttlefish, cannot be started: the runtime mounts only the unpacked APEXes of the system image.
 2. **A way to the vendor's files.** HALF mounts Android's system and vendor images in its own mount namespace and publishes its Binder devices under `/run/openwave/half-android/dev`. The shell needs to see both where Android's libraries expect them.
 3. **Accelerated applications.** The device's EGL offered no `EGL_WL_bind_wayland_display`, so applications have no buffer they could share with the shell except `wl_shm`.
 4. **Ocean Browser's web engine**, which needs a DRM device.
