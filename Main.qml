@@ -129,6 +129,7 @@ ApplicationWindow {
     }
 
     property var appController: null
+    property string waylandSocket: "wayland-0"
     onAppControllerChanged: if (appController) appController.setDockSlots(appGrid.dockSlots)
     property var lockController: null
     property var callController: null
@@ -1489,7 +1490,7 @@ ApplicationWindow {
 
     WaylandCompositor {
         id: compositor
-        socketName: "wayland-0"
+        socketName: root.waylandSocket
         onCreatedChanged: if (root.appController) root.appController.setSessionReady(created)
         Component.onCompleted: if (root.appController) root.appController.setSessionReady(created)
         WaylandOutput {
@@ -1707,6 +1708,11 @@ ApplicationWindow {
 
             height: 70
             z: 70
+            // A fullscreen application gets the whole screen. Only the Quick Menu's handle stays on top of it.
+            readonly property bool covered: root.applicationVisible && !root.sessionLocked
+                && root.foregroundSurface !== null && root.foregroundSurface.fullscreen === true
+            opacity: covered ? 0 : 1
+            enabled: !covered
 
             Rectangle {
                 anchors.fill: parent
@@ -2220,10 +2226,21 @@ ApplicationWindow {
                 readonly property bool belowStatusBar: androidWindow || appId.startsWith("org.openwave.webapp.h")
                     || (appId !== "" && root.installedApps.length >= 0 && root.appController !== null
                         && !root.appController.drawsUnderStatusBar(appId))
-                readonly property real topInset: belowStatusBar ? statusBar.height : 0
+                property bool fullscreen: false
+                readonly property real topInset: belowStatusBar && !fullscreen ? statusBar.height : 0
                 function configureSize() {
-                    if (toplevel && width > 0 && height > 0)
-                        toplevel.sendMaximized(Qt.size(Math.round(width), Math.round(height)))
+                    if (!toplevel || width <= 0 || height <= 0)
+                        return
+                    const size = Qt.size(Math.round(width), Math.round(height))
+                    if (fullscreen)
+                        toplevel.sendFullscreen(size)
+                    else
+                        toplevel.sendMaximized(size)
+                }
+                function setFullscreen(wanted) {
+                    // Waydroid draws Android's own status bar area; it stays maximized.
+                    fullscreen = wanted && !androidWindow
+                    Qt.callLater(configureSize)
                 }
                 property string launchedAppId: ""
                 readonly property int uiScale: {
@@ -2278,8 +2295,8 @@ ApplicationWindow {
                     target: clientSurface.toplevel
                     ignoreUnknownSignals: true
                     function onUnsetMaximized() { Qt.callLater(clientSurface.keepMaximized) }
-                    function onSetFullscreen() { Qt.callLater(clientSurface.keepMaximized) }
-                    function onUnsetFullscreen() { Qt.callLater(clientSurface.keepMaximized) }
+                    function onSetFullscreen() { clientSurface.setFullscreen(true) }
+                    function onUnsetFullscreen() { clientSurface.setFullscreen(false) }
                 }
                 function keepMaximized() {
                     if (toplevel) configureSize()

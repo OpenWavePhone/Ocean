@@ -1,0 +1,184 @@
+# Wayland session
+
+OceanShell is the Wayland compositor of OpenWave. Native applications see an ordinary Wayland session and need no knowledge of HALF, Android or the display hardware.
+
+The shell shows its picture through DRM/KMS, through Android's hardware composer, inside another Wayland session, or not at all (headless). **The Android output has not run from this tree yet**: only an earlier experiment with the same parts has. See [Android's hardware composer](#androids-hardware-composer).
+
+## Architecture
+
+```
+application (Qt, GTK, SDL, ...)
+   |  Wayland socket, linked by appd to /run/openwave/wayland-0 for sandboxed applications
+OceanShell (QtWaylandCompositor, its own process)
+   |  Qt platform plugin, chosen by DisplayBackend
+   +-- drm       eglfs_kms: DRM/KMS, GBM and Mesa; also QEMU's virtio-gpu
+   +-- android   hwcomposer plugin: libhybris and Android's composer service, HIDL 2.x or AIDL Composer3
+   +-- nested    a window in another Wayland session
+   +-- headless  no output, software rendering
+
+halfd           separate process: lists displays, does not present frames
+```
+
+### Assessment
+
+| Part | Before this work | Now |
+| --- | --- | --- |
+| Compositor | OceanShell on QtWaylandCompositor, already separate from `halfd` | reused; wlroots would have duplicated the shell's window handling and Qt integration |
+| Protocols | `wl_compositor`, `wl_subcompositor`, `wl_shm`, `wl_seat`, `wl_output`, `xdg_wm_base`, viewporter, fractional scale, layer shell, text input, data device | unchanged |
+| Fullscreen | a fullscreen request was answered with "maximized" | real fullscreen state, status bar hidden |
+| Display backend | whatever the service's environment said | the same by default, or chosen by `OPENWAVE_DISPLAY_BACKEND` |
+| Socket name | `wayland-0`, fixed in the shell and in appd | configurable for both |
+| Application environment | Qt variables and `WAYLAND_DISPLAY` | also `XDG_SESSION_TYPE`, `GDK_BACKEND`, `SDL_VIDEODRIVER` |
+| HALF displays | connectors with their preferred mode | also all modes, power state and connector type; Composer3 services are recognised |
+| Android presentation | none | the `android` backend, in images built for it; software-drawn applications |
+
+The sandbox is unchanged. appd still links only the compositor's socket into `/run/openwave`, and the Landlock, seccomp and main SELinux rules were not touched. Images with the Android output add one SELinux extension, [below](#selinux).
+
+## Build
+
+The shell and appd are built by the existing GN targets. The Android output is an extra group, see [below](#androids-hardware-composer).
+
+```sh
+out/gn/gn gen out/openwave-x86_64
+ninja -C out/openwave-x86_64
+```
+
+See `build/README.md` for the sysroot modes: the applications, the daemons and the SDK are built only with `openwave_sysroot_mode = "build"`.
+
+## Configuration
+
+### `OPENWAVE_DISPLAY_BACKEND` (shell)
+
+| Value | Effect |
+| --- | --- |
+| not set | the environment decides; the image keeps `eglfs_kms` with `/etc/openwave/kms.json` |
+| `auto` | `nested` in a running Wayland session, otherwise `drm` with a connected connector, otherwise `android` with a composer client library, otherwise an error |
+| `drm` | `eglfs` with `eglfs_kms` |
+| `android` | Android's hardware composer; needs `LD_LIBRARY_PATH=/usr/lib64/hybris` from the service |
+| `nested` | a window in the session named by `WAYLAND_DISPLAY`; software rendering without a render node |
+| `headless` | no output, software rendering |
+
+`auto` never picks `headless`, because the session would look healthy on a dark screen. Without any display the shell exits and logs the reason.
+
+### `OPENWAVE_WAYLAND_SOCKET` (shell and appd)
+
+The socket's file name in `XDG_RUNTIME_DIR`, `wayland-0` by default: at most 64 characters, no `/`. The shell refuses to start with an invalid name; appd falls back to `wayland-0`. Three things to know:
+
+- Set it to the same value for the shell and for appd. Otherwise appd never sees the session become ready.
+- `com.openwave.keyboard.service` has `WAYLAND_DISPLAY=wayland-0` written in it and must be changed too.
+- A nested shell whose parent already uses `wayland-0` takes `wayland-openwave` on its own.
+
+Sandboxed applications always find the socket at `/run/openwave/wayland-0`, whatever its name is in the session.
+
+### What appd gives applications
+
+`XDG_SESSION_TYPE`, `QT_QPA_PLATFORM`, `GDK_BACKEND` and `SDL_VIDEODRIVER` are `wayland`. `WAYLAND_DISPLAY` is the full path of the actual socket.
+
+## Fullscreen
+
+An application that asks for fullscreen gets the whole screen, and the status bar is hidden while it is in front. The Quick Menu's handle at the top centre stays on top and keeps its touches, so the user can always leave. Waydroid windows stay maximized, because Android draws its own status bar area.
+
+## Tests
+
+`tests/wayland-session` runs the real shell without a display in a temporary root, with `rootfs/` mounted read-only. It needs a built `rootfs/`, the SDK in `toolchain/`, and unprivileged user namespaces.
+
+```sh
+cd OceanLauncher/OceanLauncher/tests/wayland-session
+OPENWAVE_TEST_SHELL=BUILD/ocean-launcher OPENWAVE_TEST_LIBRARIES=SDK/usr/lib64 \
+  unshare -Urmnpf --mount-proc sh -c 'ip link set lo up; exec python3 test_wayland_session.py -v'
+```
+
+Without the two variables it tests the shell already in `rootfs/`. Append a class name to run one class.
+
+| Class | Covers |
+| --- | --- |
+| `DisplayBackendTests` | backend and socket selection |
+| `ProtocolTests` | socket, globals, buffers, frame callbacks, invalid requests, several clients, a killed client |
+| `PresentationTests` | pixels on the screen, pointer, keyboard and touch, fullscreen |
+| `BackendTests` | nested, headless, and the error without a display |
+| `RestartTests` | a restarted compositor accepts new clients |
+| `SocketTests` | a custom socket name; appd's real socket publication with an isolated client |
+
+`wayland-test-client.c` is a small client using only libwayland and xdg-shell. It also works by hand in any Wayland session: `wayland-test-client globals` or `wayland-test-client window`.
+
+The tests use a stand-in for appd. They do not cover DRM/KMS, a GPU, Android's hardware composer (only that the backend is selected or refused correctly), SELinux, Landlock, seccomp, or HALF being lost and coming back.
+
+## Debugging
+
+| Symptom | Look at |
+| --- | --- |
+| Which backend was chosen | the shell's log line `Ocean display backend: ...` (only when the variable is set) |
+| The shell exits at once | the same line with the reason |
+| Applications never start | `Ocean startup: compositor socket missing or wrong owner`; compare the socket name in both services |
+| Which protocols are offered | `wayland-test-client globals` |
+| What one application says | start it with `WAYLAND_DEBUG=1` |
+| Which displays HALF sees | `halfctl` with the `display` subsystem; see the HALF README |
+| Ocean Browser shows its controls but no page | `EGL_EXT_device_drm not available`: its web engine needs a DRM device |
+
+## Android's hardware composer
+
+### How it works
+
+The shell draws with the device's own OpenGL ES driver into Android buffers, and the `hwcomposer` Qt plugin hands each finished picture to the device's composer service with its fences. The composer shows it as one layer. Applications are not involved: they connect to the same Wayland socket and draw in software through `wl_shm`.
+
+| Part | Source | Installed as |
+| --- | --- | --- |
+| libhybris, which loads Android libraries into a glibc process | `third_party/libhybris`, `patches/libhybris` | `/usr/lib64/hybris`, apart from Mesa because `libEGL.so.1` and `libGLESv2.so.2` have the same names |
+| Android headers | `third_party/android-headers` | build only |
+| Qt platform plugin | `third_party/qt6-qpa-hwcomposer-plugin`, `patches/qt6-qpa-hwcomposer-plugin` | `/usr/plugins/platforms/libhwcomposer.so` |
+| Service settings | `config/display/android-display.conf` | drop-in for `openwave-ocean.service` |
+| `libhwc2_compat_layer.so` and a libhybris-aware `libc.so` and `libdl.so` | **not in this tree**: built with the device's Android version | `/usr/lib64/hybris/android`, or Android's `/system/lib64` |
+
+The last row is what makes one shell work with every composer version: that library is built with the device's Android and speaks whatever HIDL or AIDL composer it has. For Android 14, `ThunderOS-backups/hybris-spike-20261219/halium-patches` has the bionic patches; the finished Android build in `/mnt/aosp/out` has the compat library.
+
+### Build
+
+```sh
+out/gn/gn gen out/openwave-android --args='openwave_sysroot_mode="build" openwave_android_display=true'
+ninja -C out/openwave-android android_display
+```
+
+The build computer needs `autoconf`, `automake`, `libtool` and `pkgconf` for libhybris.
+
+### Settings for one device
+
+Put them in `/etc/openwave/display.env`, one `NAME=value` per line:
+
+| Name | Use |
+| --- | --- |
+| `QT_SCALE_FACTOR` | interface size; the experiment used `1.3235` on 720x1280 to get the shell's usual width of 544 |
+| `QT_QPA_GENERIC_PLUGINS` | `evdevtouch:/dev/input/eventN`, if the shell picks the wrong touchscreen; it takes the first direct-touch device |
+| `HYBRIS_LD_LIBRARY_PATH` | other directories for Android's libraries |
+| `HYBRIS_LOGGING_LEVEL=debug` | what libhybris loads |
+
+The shell removes `LD_LIBRARY_PATH` from its environment when it starts, so programs it starts get the ordinary libraries.
+
+### SELinux
+
+`userspace/security/selinux/android-display` is a policy extension on top of HALF's. It lets the shell, but no application, call the services in HALF's Android runtime over Binder, load libraries from the Android images without being able to change them, and use the vendor's GPU device (`/dev/kgsl-3d0`, `/dev/mali*`). That device has its own type, `openwave_android_gpu_t`, because sandboxed applications may use `openwave_gpu_t`. Name the directory when building an image with HALF:
+
+```sh
+OPENWAVE_POLICY_EXTENSIONS=$PWD/userspace/security/selinux/android-display \
+  bash userspace/half/integration/openwave.sh image NEW_IMAGE
+```
+
+The rules follow from the design and pass the policy tests. The memory rule was also tried on OpenWave's ARM64 kernel in a virtual machine with SELinux enforcing: only HALF's Android services could open the heap and get a buffer, writing and other calls were refused, and without the extension they were refused too. The other rules have not run on a device, so the first start may log denials that need another rule.
+
+The extension also lets the graphics allocator and composer do their work:
+
+- open `/dev/dma_heap/system` and `system-uncached` read-only and ask for a buffer, which is the only call these devices have;
+- use the vendor's GPU device, and `/dev/dri`, where Cuttlefish's allocator gets its buffers.
+
+HALF runs all its Android services in one domain, `openwave_half_guest_t`, so these permissions reach every one of them. The main policy keeps the heap closed: only domains in the attribute `openwave_dma_heap_allocator` may open it, that attribute is empty without this extension, and applications can never be in it.
+
+### What the experiment showed
+
+The experiment of 2026-12-19, `ThunderOS-backups/hybris-spike-20261219`, used the same libhybris and plugin on an x86_64 Cuttlefish device. OceanShell ran at 720x1280, and a Qt test window at 52 to 60 frames per second with touch. OpenWave's SELinux policy was not active there, and the kernel had no Landlock, so sandboxed applications (Calculator, Photos, Browser) were refused.
+
+### What is still missing
+
+1. **The graphics services.** HALF's Android runtime can pass devices to Android and start any service named in its `android.conf` (see "Android backend" in `userspace/half/README.md`), but no configuration names a composer or an allocator yet, because the names differ per device. Vendor services packaged as `.apex` files, as in the Android 14 Cuttlefish build in `/mnt/aosp/out`, cannot be started: the runtime mounts only the unpacked APEXes of the system image.
+2. **A way to the vendor's files.** HALF mounts Android's system and vendor images in its own mount namespace and publishes its Binder devices under `/run/openwave/half-android/dev`. The shell needs to see both where Android's libraries expect them.
+3. **Accelerated applications.** The device's EGL offered no `EGL_WL_bind_wayland_display`, so applications have no buffer they could share with the shell except `wl_shm`.
+4. **Ocean Browser's web engine**, which needs a DRM device.
+5. **Several displays, hotplug and rotation.** The plugin drives the primary display only.

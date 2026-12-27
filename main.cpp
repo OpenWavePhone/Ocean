@@ -17,6 +17,7 @@
 #include "AppController.h"
 #include "CallController.h"
 #include "../OceanPhone/HalfRadio.h"
+#include "DisplayBackend.h"
 #include "DropletInput.h"
 #include "DropletBridge.h"
 #include <QtPlugin>
@@ -132,6 +133,8 @@ int main(int argc, char *argv[])
 {
     configureQemuTabletPointer();
     configureDisplayMode();
+    if (!DisplayBackend::apply())
+        return 1;
     DropletInput::selectInputMethod();
     QGuiApplication app(argc, argv);
     DropletInput::restoreEnvironment();
@@ -192,6 +195,7 @@ int main(int argc, char *argv[])
                                               qaWallpaperOverride);
     engine.setInitialProperties({
         {QStringLiteral("appController"), QVariant::fromValue(&controller)},
+        {QStringLiteral("waylandSocket"), DisplayBackend::socketName(QProcessEnvironment::systemEnvironment())},
         {QStringLiteral("dropletInput"), QVariant::fromValue(DropletInput::instance())},
         {QStringLiteral("dropletBridge"), QVariant::fromValue(&dropletBridge)},
         {QStringLiteral("lockController"), QVariant::fromValue(&lockController)},

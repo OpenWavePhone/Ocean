@@ -1,6 +1,7 @@
 #include <QRegularExpression>
 #include <OpenWave/application-id.h>
 #include "AppController.h"
+#include "DisplayBackend.h"
 #include "ApplicationMetadata.h"
 #include "AndroidSurface.h"
 #include <QtWaylandCompositor/QWaylandClient>
@@ -142,7 +143,8 @@ void AppController::announceSessionReady()
     if (m_announcing) return;
     const bool ready = m_waylandReady && m_graphicsReady;
     if (ready) {
-        const QByteArray path = QFile::encodeName(qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/wayland-0"));
+        const QByteArray path = QFile::encodeName(qEnvironmentVariable("XDG_RUNTIME_DIR") + u'/'
+            + DisplayBackend::socketName(QProcessEnvironment::systemEnvironment()));
         struct stat st;
         if (lstat(path.constData(), &st) || !S_ISSOCK(st.st_mode) || st.st_uid != getuid()) {
             qWarning() << "Ocean startup: compositor socket missing or wrong owner" << path;
