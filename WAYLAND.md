@@ -179,6 +179,6 @@ The experiment of 2026-12-19 used the same libhybris and plugin on an x86_64 Cut
 
 1. **The graphics services.** HALF's Android runtime can pass devices to Android and start any service named in its `android.conf` (see "Android backend" in `userspace/half/README.md`), but no configuration names a composer or an allocator yet, because the names differ per device. Vendor services packaged as `.apex` files, as in Android 14 for Cuttlefish, cannot be started: the runtime mounts only the unpacked APEXes of the system image.
 2. **A way to the vendor's files.** HALF mounts Android's system and vendor images in its own mount namespace and publishes its Binder devices under `/run/openwave/half-android/dev`. The shell needs to see both where Android's libraries expect them.
-3. **Accelerated applications.** The device's EGL offered no `EGL_WL_bind_wayland_display`, so applications have no buffer they could share with the shell except `wl_shm`.
+3. **Accelerated applications.** libhybris offers `EGL_WL_bind_wayland_display` itself when it is built with `--enable-wayland`, as it is here, and the shell selects that path. Applications still load Mesa, which cannot use the device's driver, so they draw in software. They would need libhybris and the vendor's libraries inside their sandbox. None of this has been tested.
 4. **Ocean Browser's web engine**, which needs a DRM device.
 5. **Several displays, hotplug and rotation.** The plugin drives the primary display only.
