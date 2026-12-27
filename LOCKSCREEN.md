@@ -56,6 +56,8 @@ cmake --build out/lockcontroller-host
 ctest --test-dir out/lockcontroller-host --output-on-failure
 ```
 
-This implementation does not change the kernel or production image. The compositor target was installed into a copy of `rootfs`, packed as `out/lockscreen-qa-final.img`, and booted in QEMU at 544x960. A VNC mouse tap opened Quick Menu, selected Lock, and showed the dimmed lock screen; an upward VNC drag completed the development unlock and returned to Home. The guest log confirmed SELinux enforcing and had no AVC-denial lines. The disposable image was repaired and passed offline `e2fsck -fn` after QEMU stopped.
+In QEMU at 544x960, choosing Lock in Quick Menu shows the dimmed lock screen, and swiping up unlocks it and goes back to Home. SELinux was enforcing and logged no denials.
 
-Host validation: the launcher target builds; lock-screen QML tests pass 8/8; Quick Menu tests pass 10/10; and the controller persistence executable passes all 3 behavior cases. The full QML directory run had 76 passing tests and 3 unrelated portal/prompt test load failures because the host runner does not have the `OpenWave.Fonts` QML module installed. The QEMU run verifies the visual lock, mouse gestures, and enforcing boot; controller restart persistence is covered by host tests. The guest was not restarted while locked, so the on-guest persistence round-trip remains to be checked separately.
+The tests above check that the lock survives a restart of the shell. Restarting the whole guest while it is locked has not been tried yet.
+
+Three portal and prompt tests in the QML test folder need the `OpenWave.Fonts` module and fail to load on a computer without it.
