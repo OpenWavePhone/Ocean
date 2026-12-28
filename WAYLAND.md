@@ -147,7 +147,7 @@ Put them in `/etc/openwave/display.env`, one `NAME=value` per line:
 | Name | Use |
 | --- | --- |
 | `QT_SCALE_FACTOR` | interface size; the experiment used `1.3235` on 720x1280 to get the shell's usual width of 544 |
-| `QT_QPA_GENERIC_PLUGINS` | `evdevtouch:/dev/input/eventN`, if the shell picks the wrong touchscreen; it takes the first direct-touch device |
+| `QT_QPA_GENERIC_PLUGINS` | `evdevtouch:/dev/input/eventN,evdevkeyboard`, if the shell picks the wrong touchscreen; it takes the first direct-touch device. Without `evdevkeyboard`, the power and volume buttons do nothing |
 | `HYBRIS_LD_LIBRARY_PATH` | other directories for Android's libraries |
 | `HYBRIS_LOGGING_LEVEL=debug` | what libhybris loads |
 

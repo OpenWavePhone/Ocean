@@ -64,11 +64,16 @@ int main(int argc, char **argv)
     plan = DisplayBackend::plan(environment, phone.path());
     check(plan.name == "android" && plan.error.isEmpty() && value(plan, "QT_QPA_PLATFORM") == "hwcomposer"
           && value(plan, "QT_QPA_FORCE_HWC2") == "1", "an Android composer client gives android");
-    check(value(plan, "QT_QPA_GENERIC_PLUGINS") == "evdevtouch:/dev/input/event3", "the touchscreen is found");
+    check(value(plan, "QT_QPA_GENERIC_PLUGINS") == "evdevtouch:/dev/input/event3,evdevkeyboard",
+          "the touchscreen is found, and the buttons are read");
     environment.insert("QT_QPA_GENERIC_PLUGINS", "evdevtouch:/dev/input/event7");
     check(value(DisplayBackend::plan(environment, phone.path()), "QT_QPA_GENERIC_PLUGINS").isEmpty(),
           "a configured touchscreen is kept");
     environment.remove("QT_QPA_GENERIC_PLUGINS");
+    put(phone.path() + "/sys/class/input/event3/device/properties", "0\n");
+    check(value(DisplayBackend::plan(environment, phone.path()), "QT_QPA_GENERIC_PLUGINS") == "evdevkeyboard",
+          "the buttons work without a touchscreen");
+    put(phone.path() + "/sys/class/input/event3/device/properties", "2\n");
     environment.insert("HYBRIS_LD_LIBRARY_PATH", "/elsewhere");
     check(!DisplayBackend::plan(environment, phone.path()).error.isEmpty(), "the configured Android path is used");
     environment.remove("HYBRIS_LD_LIBRARY_PATH");

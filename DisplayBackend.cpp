@@ -143,10 +143,15 @@ Plan plan(const QProcessEnvironment &environment, const QString &root)
         // The plugin reports the panel's real density, which Qt would turn into a scale made for desktops.
         if (!environment.contains(QStringLiteral("QT_ENABLE_HIGHDPI_SCALING")))
             set("QT_ENABLE_HIGHDPI_SCALING", QStringLiteral("0"));
-        // Unlike eglfs, the plugin does not look for input devices itself.
-        const QString touch = touchscreen(root);
-        if (!touch.isEmpty() && !environment.contains(QStringLiteral("QT_QPA_GENERIC_PLUGINS")))
-            set("QT_QPA_GENERIC_PLUGINS", QStringLiteral("evdevtouch:") + touch);
+        // Unlike eglfs, the plugin does not look for input devices itself. The keyboard reader also finds the
+        // power and volume buttons.
+        if (!environment.contains(QStringLiteral("QT_QPA_GENERIC_PLUGINS"))) {
+            QStringList input{QStringLiteral("evdevkeyboard")};
+            const QString touch = touchscreen(root);
+            if (!touch.isEmpty())
+                input.prepend(QStringLiteral("evdevtouch:") + touch);
+            set("QT_QPA_GENERIC_PLUGINS", input.join(u','));
+        }
         return result;
     }
     if (requested == QLatin1String("nested")) {
