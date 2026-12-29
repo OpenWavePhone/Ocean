@@ -669,26 +669,39 @@ FocusScope {
                         }
                     }
 
-                    Column {
+                    Press {
+                        id: speakerButton
                         objectName: "callSpeaker"
+                        readonly property bool ready: !!root.controller && root.controller.speakerReady === true
+                        readonly property bool on: ready && root.controller.speaker === true
                         x: 233
-                        y: 216
+                        y: 208
                         width: 86
-                        spacing: 3
-                        opacity: 0.35
+                        height: 56
+                        enabled: ready && root.phase === "active"
+                        opacity: !ready ? 0.35 : pressed ? 0.6 : (root.phase === "active" ? 1 : 0.5)
+                        onClicked: root.controller.toggleSpeaker()
 
-                        CallGlyph {
-                            anchors.horizontalCenter: parent.horizontalCenter
-                            width: 23
-                            height: 23
-                            path: "M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"
-                        }
-
-                        Caption {
+                        Column {
+                            y: 8
                             width: parent.width
-                            text: qsTr("speaker")
-                            font.pixelSize: 14
-                            font.weight: Font.Light
+                            spacing: 3
+
+                            CallGlyph {
+                                anchors.horizontalCenter: parent.horizontalCenter
+                                width: 23
+                                height: 23
+                                stroke: speakerButton.on ? root.accent : "white"
+                                path: "M11 5L6 9H3v6h3l5 4zM15.5 8.5a5 5 0 0 1 0 7M18.5 5.5a9 9 0 0 1 0 13"
+                            }
+
+                            Caption {
+                                width: parent.width
+                                text: qsTr("speaker")
+                                color: speakerButton.on ? root.accent : "white"
+                                font.pixelSize: 14
+                                font.weight: Font.Light
+                            }
                         }
                     }
 

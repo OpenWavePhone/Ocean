@@ -27,6 +27,7 @@
 #include "PlaybackVolume.h"
 #include "OrientationSensor.h"
 #include "Screenshots.h"
+#include "SystemSounds.h"
 #include "AppearanceApplier.h"
 #include "UninstallController.h"
 #include "PageEdgeColor.h"
@@ -149,6 +150,9 @@ int main(int argc, char *argv[])
     LockController lockController;
     HalfRadio radio;
     CallController callController(&radio);
+    SystemSounds systemSounds;
+    Ringer ringer(&radio, &systemSounds);
+    QObject::connect(&callController, &CallController::handled, &ringer, &Ringer::silence);
     PowerController powerController;
     PanelPermission panelPermission(controller.applications());
     UninstallController uninstallController(&controller);
@@ -206,6 +210,8 @@ int main(int argc, char *argv[])
         {QStringLiteral("screenshots"), QVariant::fromValue(&screenshots)},
         {QStringLiteral("orientationSensor"), QVariant::fromValue(&orientationSensor)},
         {QStringLiteral("playbackVolume"), QVariant::fromValue(&playbackVolume)},
+        {QStringLiteral("systemSounds"), QVariant::fromValue(&systemSounds)},
+        {QStringLiteral("ringer"), QVariant::fromValue(&ringer)},
         {QStringLiteral("uninstallController"), QVariant::fromValue(&uninstallController)},
         {QStringLiteral("quickMenuBackend"), QVariant::fromValue(&quickMenuBackend)},
         {QStringLiteral("portalBackend"), QVariant::fromValue(&portalBackend)},

@@ -105,6 +105,7 @@ ApplicationWindow {
     }
     onDropletSurfaceChanged: updateAppPan()
     onSessionLockedChanged: {
+        if (soundsReady) playSound(sessionLocked ? "ui/lock" : "ui/unlock")
         if (sessionLocked) {
             dropletLayer.dismiss()
             resetRotation()
@@ -142,6 +143,12 @@ ApplicationWindow {
     property var phoneKeys: null
     property var screenshots: null
     property var playbackVolume: null
+    property var systemSounds: null
+    property var ringer: null
+    property bool soundsReady: false
+    // Holding the key after it quieted the ringing must not turn the volume down as well.
+    property bool volumeKeySilenced: false
+    property string soundedPrompt: ""
     property bool screenOff: false
     property var uninstallController: null
     property string movableAppId: ""
@@ -254,8 +261,25 @@ ApplicationWindow {
             const request = root.promptBackend.request
             if (!request.id) return
             if (quickMenu.progress > 0) quickMenu.settle(false)
+            // A question from the app in front was asked for. Any other needs to be noticed.
+            if (request.id !== root.soundedPrompt) {
+                root.soundedPrompt = request.id
+                if (!root.applicationVisible || !root.promptOwnerSurface
+                        || root.promptOwnerSurface !== root.foregroundSurface)
+                    root.playSound("notification/Default")
+            }
             root.presentPromptOwner()
         }
+    }
+    function playSound(sound) {
+        if (systemSounds)
+            systemSounds.play(sound)
+    }
+    // The volume is set a moment after the key press. The tick has to be at the new volume.
+    Timer {
+        id: volumeTick
+        interval: 150
+        onTriggered: root.playSound("ui/volume")
     }
     readonly property bool androidInFront: applicationVisible && !sessionLocked && foregroundSurface !== null
         && foregroundSurface.androidWindow === true
@@ -539,8 +563,15 @@ ApplicationWindow {
         else if (applicationVisible && foregroundSurface)
             foregroundSurface.forceActiveFocus()
     }
+    // The first press of a side button quiets a ringing phone and does nothing else.
+    function silenceRinger() {
+        if (!ringer || !ringer.ringing)
+            return false
+        ringer.silence()
+        return true
+    }
     function pressPowerKey() {
-        if (powerMenu.committed)
+        if (powerMenu.committed || silenceRinger())
             return
         if (powerMenu.open) {
             powerMenu.close()
@@ -568,6 +599,10 @@ ApplicationWindow {
         powerMenu.show()
     }
     function pressVolumeKey(direction, repeated) {
+        if (!repeated)
+            volumeKeySilenced = silenceRinger()
+        if (volumeKeySilenced)
+            return
         if (powerMenu.open) {
             if (!repeated)
                 powerMenu.step(direction < 0 ? 1 : -1)
@@ -582,12 +617,14 @@ ApplicationWindow {
             return
         quickMenuBackend.setVolume(quickMenuBackend.volume + direction * 10)
         volumePanel.show()
+        volumeTick.restart()
     }
     function takeScreenshot() {
         if (screenOff || !screenshots)
             return
         volumePanel.hide()
         screenshots.capture(root, rotationAngle)
+        playSound("ui/screenshot")
     }
     function choosePowerAction(action) {
         if (action === "lock") {
@@ -627,6 +664,7 @@ ApplicationWindow {
         powerController.ask(action)
     }
     Component.onCompleted: {
+        soundsReady = true
         if (qaGraphicsDiagnostics)
             console.info("OCEAN_QA root-created size=" + width + "x" + height
                          + " scale=" + contentScale + " visible=" + visible

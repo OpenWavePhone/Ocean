@@ -16,6 +16,8 @@ Item {
         property var log: []
         property bool audioReady: false
         property bool muted: false
+        property bool speakerReady: false
+        property bool speaker: false
         signal callChanged()
 
         function ring(next, line) {
@@ -28,6 +30,7 @@ Item {
         function hangUp() { log.push("end"); ring("") }
         function sendTone(key) { log.push("tone " + key) }
         function toggleMute() { log.push("mute"); muted = !muted }
+        function toggleSpeaker() { log.push("speaker"); speaker = !speaker }
         function redial(target) { log.push("redial " + target); ring("calling", target) }
     }
 
@@ -199,6 +202,27 @@ Item {
             compare(controller.log, ["mute", "mute"])
             tryCompare(mute, "muted", false)
             controller.audioReady = false
+        }
+
+        function test_speaker_toggles_only_where_there_is_an_earpiece() {
+            controller.speakerReady = false
+            controller.speaker = true
+            controller.ring("active", "123")
+            const button = findChild(layer, "callSpeaker")
+            compare(button.enabled, false)
+            compare(button.on, false)
+            compare(button.opacity, 0.35)
+            tap("callSpeaker")
+            compare(controller.log, [])
+            controller.speakerReady = true
+            controller.speaker = false
+            tryCompare(button, "enabled", true)
+            tap("callSpeaker")
+            tryCompare(button, "on", true)
+            tap("callSpeaker")
+            tryCompare(button, "on", false)
+            compare(controller.log, ["speaker", "speaker"])
+            controller.speakerReady = false
         }
 
         function test_new_call_replaces_the_ended_card() {

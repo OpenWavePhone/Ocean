@@ -71,6 +71,26 @@ bool CallController::muted() const
     return m_radio->state().micMuted;
 }
 
+/* A choice needs two: on a device with only a loudspeaker the button stays grey. */
+bool CallController::speakerReady() const
+{
+    const QStringList &outputs = m_radio->state().audioOutputs;
+    return outputs.contains(QStringLiteral("speaker")) && outputs.contains(QStringLiteral("earpiece"));
+}
+
+bool CallController::speaker() const
+{
+    return m_radio->state().audioOutput == QStringLiteral("speaker");
+}
+
+void CallController::toggleSpeaker()
+{
+    if (!speakerReady() || m_state != QStringLiteral("active"))
+        return;
+    m_radio->control(m_radio->state().audio, QStringLiteral("set_output"),
+                     {{QStringLiteral("output"), speaker() ? QStringLiteral("earpiece") : QStringLiteral("speaker")}});
+}
+
 void CallController::toggleMute()
 {
     const Radio::State &state = m_radio->state();
@@ -81,14 +101,18 @@ void CallController::toggleMute()
 
 void CallController::answer()
 {
-    if (m_state == QStringLiteral("incoming"))
-        m_radio->control(m_current, QStringLiteral("answer"));
+    if (m_state != QStringLiteral("incoming"))
+        return;
+    m_radio->control(m_current, QStringLiteral("answer"));
+    emit handled();
 }
 
 void CallController::hangUp()
 {
-    if (!m_current.isEmpty())
-        m_radio->control(m_current, QStringLiteral("hangup"));
+    if (m_current.isEmpty())
+        return;
+    m_radio->control(m_current, QStringLiteral("hangup"));
+    emit handled();
 }
 
 void CallController::sendTone(const QString &tone)
@@ -130,20 +154,23 @@ void CallController::route()
 {
     const Radio::State &state = m_radio->state();
     const bool ready = !state.audio.isEmpty();
-    if (ready != !m_audio.isEmpty() || state.micMuted != m_muted || state.audio != m_audio) {
+    if (ready != !m_audio.isEmpty() || state.micMuted != m_muted || state.audio != m_audio
+        || state.audioOutput != m_output || speakerReady() != m_speakerReady) {
         if (state.audio != m_audio)
             m_requestedMode.clear();
         m_audio = state.audio;
         m_muted = state.micMuted;
+        m_output = state.audioOutput;
+        m_speakerReady = speakerReady();
         emit audioChanged();
     }
     if (!ready)
         return;
-    const QString wanted = m_state == QStringLiteral("calling") || m_state == QStringLiteral("active")
-        ? QStringLiteral("in_call") : QStringLiteral("normal");
+    const QString wanted = m_state == QStringLiteral("incoming") ? QStringLiteral("ringtone")
+        : m_state.isEmpty() ? QStringLiteral("normal") : QStringLiteral("in_call");
     if (!state.micMuted)
         m_unmuting = false;
-    if (wanted == QStringLiteral("normal") && state.micMuted && !m_unmuting) {
+    if (wanted != QStringLiteral("in_call") && state.micMuted && !m_unmuting) {
         m_unmuting = true;
         m_radio->control(state.audio, QStringLiteral("set_mic_mute"), {{QStringLiteral("muted"), false}});
     }

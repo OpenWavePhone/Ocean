@@ -25,6 +25,7 @@ qt_add_executable(appOceanLauncher main.cpp DisplayBackend.cpp DisplayBackend.h 
     DropletInput.cpp DropletInput.h DropletBridge.cpp DropletBridge.h
     PhoneKeys.cpp PhoneKeys.h Screenshots.cpp Screenshots.h
     PlaybackVolume.cpp PlaybackVolume.h
+    SystemSounds.cpp SystemSounds.h ../OceanPhone/Ringer.cpp ../OceanPhone/Ringer.h
     OrientationSensor.cpp OrientationSensor.h
 )
 target_compile_definitions(appOceanLauncher PRIVATE QT_STATICPLUGIN)
@@ -187,6 +188,8 @@ install(FILES assets/fonts/Inter-Regular.otf assets/fonts/Inter-Light.otf
         DESTINATION ${CMAKE_INSTALL_LIBDIR}/fonts)
 install(FILES assets/fonts/Inter-LICENSE.txt assets/fonts/Inter-Apache-2.0.txt
         DESTINATION ${CMAKE_INSTALL_DATADIR}/licenses/ocean-launcher/Inter)
+
+install(DIRECTORY sounds/ DESTINATION /System/Sounds)
 
 include("${CMAKE_CURRENT_LIST_DIR}/../../cmake/OpenWaveBundle.cmake")
 openwave_install_bundle(appOceanLauncher com.openwave.shell SYSTEM)

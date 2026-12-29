@@ -16,6 +16,8 @@ class CallController : public QObject
     Q_PROPERTY(int seconds READ seconds NOTIFY secondsChanged)
     Q_PROPERTY(bool audioReady READ audioReady NOTIFY audioChanged)
     Q_PROPERTY(bool muted READ muted NOTIFY audioChanged)
+    Q_PROPERTY(bool speakerReady READ speakerReady NOTIFY audioChanged)
+    Q_PROPERTY(bool speaker READ speaker NOTIFY audioChanged)
 
 public:
     explicit CallController(Radio *radio, QObject *parent = nullptr);
@@ -25,17 +27,22 @@ public:
     int seconds() const;
     bool audioReady() const;
     bool muted() const;
+    bool speakerReady() const;
+    bool speaker() const;
 
     Q_INVOKABLE void answer();
     Q_INVOKABLE void hangUp();
     Q_INVOKABLE void sendTone(const QString &tone);
     Q_INVOKABLE void redial(const QString &number);
     Q_INVOKABLE void toggleMute();
+    Q_INVOKABLE void toggleSpeaker();
 
 signals:
     void callChanged();
     void secondsChanged();
     void audioChanged();
+    /* The incoming call was answered or declined here, whether or not the network knows yet. */
+    void handled();
 
 private:
     struct Call {
@@ -59,5 +66,7 @@ private:
     QString m_requestedMode;
     QString m_audio;
     bool m_muted = false;
+    QString m_output;
+    bool m_speakerReady = false;
     bool m_unmuting = false;
 };

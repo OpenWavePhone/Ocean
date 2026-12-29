@@ -24,6 +24,10 @@ private slots:
     void audioFollowsTheCall();
     void muteNeedsAnActiveCall();
     void noAudioDevice();
+    void ringtoneMode();
+    void speakerButton();
+    void speakerNeedsAnEarpiece();
+    void handledAtOnce();
 
 private:
     void settle();
@@ -199,6 +203,65 @@ void CallControllerTest::noAudioDevice()
     QVERIFY(!m_calls->muted());
     QVERIFY(m_radio->log.filter(QStringLiteral("mode")).isEmpty());
     QVERIFY(m_radio->log.filter(QStringLiteral("mute")).isEmpty());
+}
+
+void CallControllerTest::ringtoneMode()
+{
+    m_radio->start();
+    m_radio->startAudio();
+    settle();
+    m_radio->setCall(QStringLiteral("incoming"));
+    QTRY_VERIFY(m_radio->log.contains(QStringLiteral("mode ringtone")));
+    m_radio->setCall(QString());
+    QTRY_VERIFY(m_radio->log.contains(QStringLiteral("mode normal")));
+    QCOMPARE(m_radio->log, (QStringList{QStringLiteral("mode ringtone"), QStringLiteral("mode normal")}));
+}
+
+void CallControllerTest::speakerButton()
+{
+    m_radio->start();
+    m_radio->startAudio({QStringLiteral("speaker"), QStringLiteral("earpiece")});
+    QVERIFY(m_calls->speakerReady());
+    m_calls->toggleSpeaker();
+    settle();
+    QVERIFY(m_radio->log.isEmpty());
+    m_radio->setCall(QStringLiteral("active"));
+    QTRY_VERIFY(!m_calls->speaker());
+    QSignalSpy changes(m_calls.get(), &CallController::audioChanged);
+    m_calls->toggleSpeaker();
+    QTRY_VERIFY(m_calls->speaker());
+    QCOMPARE(changes.count(), 1);
+    m_calls->toggleSpeaker();
+    QTRY_VERIFY(!m_calls->speaker());
+    QCOMPARE(m_radio->log, (QStringList{QStringLiteral("mode in_call"), QStringLiteral("output speaker"),
+                                        QStringLiteral("output earpiece")}));
+}
+
+void CallControllerTest::speakerNeedsAnEarpiece()
+{
+    m_radio->start(QStringLiteral("active"));
+    m_radio->startAudio({QStringLiteral("speaker")});
+    settle();
+    QVERIFY(!m_calls->speakerReady());
+    m_calls->toggleSpeaker();
+    settle();
+    QVERIFY(m_radio->log.filter(QStringLiteral("output")).isEmpty());
+}
+
+void CallControllerTest::handledAtOnce()
+{
+    QSignalSpy handled(m_calls.get(), &CallController::handled);
+    m_radio->start();
+    m_calls->answer();
+    m_calls->hangUp();
+    QCOMPARE(handled.count(), 0);
+    m_radio->setCall(QStringLiteral("incoming"));
+    m_calls->answer();
+    QCOMPARE(handled.count(), 1);
+    QCOMPARE(m_calls->state(), QStringLiteral("incoming"));
+    QTRY_COMPARE(m_calls->state(), QStringLiteral("active"));
+    m_calls->hangUp();
+    QCOMPARE(handled.count(), 2);
 }
 
 QTEST_GUILESS_MAIN(CallControllerTest)
