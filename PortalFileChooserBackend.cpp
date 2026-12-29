@@ -35,6 +35,27 @@ GVariant *call(GDBusConnection *bus, const char *method, GVariant *arguments,
 }
 }
 
+namespace {
+/* The same check as in openwave-portal, which has the last word on the file that was chosen. */
+const char *audioType(const QByteArray &header, const QString &suffix)
+{
+    const auto at = [&](int index) { return uchar(header.at(index)); };
+    if (header.size() >= 10 && header.startsWith("ID3"))
+        return "audio/mpeg";
+    if (header.size() >= 4 && at(0) == 0xff && (at(1) & 0xe6) == 0xe2 && (at(2) & 0xf0) != 0xf0
+            && (at(2) & 0x0c) != 0x0c)
+        return "audio/mpeg";
+    if (header.size() >= 36 && header.startsWith("OggS")
+            && (header.mid(28, 7) == QByteArray("\x01vorbis", 7) || header.mid(28, 8) == "OpusHead"))
+        return "audio/ogg";
+    if (header.size() >= 12 && header.mid(4, 4) == "ftyp"
+            && (header.mid(8, 4) == "M4A " || header.mid(8, 4) == "M4B "
+                || suffix.compare(QLatin1String("m4a"), Qt::CaseInsensitive) == 0))
+        return "audio/mp4";
+    return nullptr;
+}
+}
+
 PortalFileChooserBackend::PortalFileChooserBackend(QObject *parent) : QObject(parent)
 {
     m_bus = g_bus_get_sync(G_BUS_TYPE_SYSTEM, nullptr, nullptr);
@@ -199,7 +220,7 @@ bool PortalFileChooserBackend::acceptsPath(const QString &path) const
     if (m_mimeTypes.isEmpty()) return true;
     QFile file(path);
     if (!file.open(QIODevice::ReadOnly)) return false;
-    const QByteArray header = file.read(32);
+    const QByteArray header = file.read(64);
     QString mime;
     if (header.startsWith(QByteArray::fromHex("89504e470d0a1a0a")))
         mime = QStringLiteral("image/png");
@@ -208,6 +229,8 @@ bool PortalFileChooserBackend::acceptsPath(const QString &path) const
     else if (header.size() >= 12 && header.startsWith("RIFF")
              && header.mid(8, 4) == "WEBP")
         mime = QStringLiteral("image/webp");
+    else if (const char *audio = audioType(header, info.suffix()))
+        mime = QString::fromLatin1(audio);
     else
         mime = QMimeDatabase().mimeTypeForFile(info,
             QMimeDatabase::MatchContent).name();
