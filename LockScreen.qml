@@ -24,6 +24,7 @@ FocusScope {
     property int wifiStrength: 0
     property bool ethernetShown: false
     property bool ethernetConnected: false
+    property bool mobileDataShown: false
     property bool reduceMotion: false
     property real safeTop: 70
     property real safeBottom: 0
@@ -346,9 +347,19 @@ FocusScope {
                 }
 
                 SignalIcon {
+                    objectName: "lockMobileData"
+                    assetBase: root.signalAssetBase
+                    kind: "mobiledata"
+                    visible: root.mobileDataShown
+                    width: 45
+                    height: 34
+                    anchors.verticalCenter: parent.verticalCenter
+                }
+
+                SignalIcon {
                     objectName: "lockWifi"
                     assetBase: root.signalAssetBase
-                    visible: !root.ethernetShown
+                    visible: !root.ethernetShown && !root.mobileDataShown
                     kind: "wifi"
                     connected: root.wifiConnected
                     strength: root.wifiStrength

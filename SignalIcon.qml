@@ -15,6 +15,8 @@ IconImage {
 
     source: {
         const base = indicator.assetBase + kind + "/"
+        if (kind === "mobiledata")
+            return base + "connected.svg"
         if (kind === "ethernet")
             return base + (connected ? "connected" : "connecting") + ".svg"
         if (!connected)

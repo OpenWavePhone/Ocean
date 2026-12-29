@@ -37,6 +37,16 @@ Item {
         }
     }
 
+    SignalIcon {
+        id: mobileData
+        x: 55
+        y: 40
+        width: 45
+        height: 34
+        kind: "mobiledata"
+        assetBase: Qt.resolvedUrl("../assets/topbar/TopBar/")
+    }
+
     TestCase {
         name: "TopbarSignalIcons"
         when: windowShown
@@ -85,6 +95,11 @@ Item {
             ethernet.connected = false
             verify(ethernet.source.toString().endsWith("/ethernet/connecting.svg"))
             tryCompare(ethernet, "status", Image.Ready)
+        }
+
+        function test_mobile_data_uses_its_own_asset() {
+            verify(mobileData.source.toString().endsWith("/mobiledata/connected.svg"))
+            tryCompare(mobileData, "status", Image.Ready)
         }
 
         function test_ethernet_plug_is_drawn_and_dims_while_connecting() {

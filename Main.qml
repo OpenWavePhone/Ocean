@@ -154,6 +154,8 @@ ApplicationWindow {
         const primary = quickMenuBackend ? quickMenuBackend.primaryConnection : ""
         return primary === "ethernet" || !wifiUp
     }
+    readonly property bool mobileDataShown: !ethernetShown && !!quickMenuBackend
+        && quickMenuBackend.primaryConnection === "cellular"
     property string pendingAppearanceName: ""
     property string queuedAppearanceId: ""
     property bool appearanceHasWallpaper: false
@@ -1808,9 +1810,25 @@ ApplicationWindow {
                 }
 
                 SignalIcon {
+                    objectName: "statusMobileData"
+                    kind: "mobiledata"
+                    visible: root.mobileDataShown
+                    renderScale: root.contentScale
+
+                    width: 45
+                    height: 34
+
+                    anchors.right: parent.right
+                    anchors.rightMargin: wifi.anchors.rightMargin
+                    anchors.verticalCenter: parent.verticalCenter
+
+                    fillMode: Image.PreserveAspectFit
+                }
+
+                SignalIcon {
                     id: wifi
                     objectName: "statusWifi"
-                    visible: !root.ethernetShown
+                    visible: !root.ethernetShown && !root.mobileDataShown
                     kind: "wifi"
                     connected: root.quickMenuBackend
                                ? root.quickMenuBackend.wifiConnected : false
@@ -2668,6 +2686,7 @@ ApplicationWindow {
             wifiStrength: root.quickMenuBackend ? root.quickMenuBackend.wifiStrength : 0
             ethernetShown: root.ethernetShown
             ethernetConnected: root.ethernetState === "Connected"
+            mobileDataShown: root.mobileDataShown
             reduceMotion: root.reduceMotion
             safeTop: 70
             safeBottom: 0

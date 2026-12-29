@@ -116,6 +116,18 @@ Item {
             lock.ethernetShown = false
         }
 
+        function test_mobile_data_takes_the_place_of_wifi() {
+            const wifi = findChild(lock, "lockWifi")
+            const mobile = findChild(lock, "lockMobileData")
+            verify(mobile !== null && !mobile.visible)
+            lock.mobileDataShown = true
+            verify(mobile.visible)
+            verify(!wifi.visible)
+            lock.mobileDataShown = false
+            verify(!mobile.visible)
+            verify(wifi.visible)
+        }
+
         function test_charging_fills_the_rule() {
             lock.batteryAvailable = true
             lock.batteryCharging = true
