@@ -23,6 +23,7 @@ constexpr uint32_t HintSensitiveData = 0x80;
 constexpr uint32_t HintLatin = 0x100;
 constexpr uint32_t HintMultiline = 0x200;
 constexpr uint32_t KeyPressed = 1;
+constexpr uint32_t HideKey = 0xff69; // XKB_KEY_Cancel, from the hide key of openwave-keyboard
 
 uint32_t purposeFor(Qt::InputMethodHints hints)
 {
@@ -177,6 +178,10 @@ protected:
     {
         if (!usable() || state != KeyPressed)
             return;
+        if (sym == HideKey) {
+            m_server->input()->dismiss();
+            return;
+        }
         if (const int key = qtKeyFor(sym)) {
             m_server->input()->press(key);
             return;
