@@ -1,15 +1,18 @@
 #include "LockController.h"
 
 #include <QFile>
-#include <QSaveFile>
 #include <QTimer>
 #include <cerrno>
+#include <fcntl.h>
 #include <sys/stat.h>
 #include <unistd.h>
 #include <utility>
 
+// The session's own runtime directory: /run/openwave belongs to root. It lasts until the phone restarts, and
+// sandboxed applications can't reach it.
 LockController::LockController(QObject *parent)
-    : LockController(QStringLiteral("/run/openwave/ocean-lock-state"), parent)
+    : LockController(qEnvironmentVariable("XDG_RUNTIME_DIR", QStringLiteral("/run/user/%1").arg(geteuid()))
+                         + QStringLiteral("/ocean-lock-state"), parent)
 {
 }
 
@@ -119,13 +122,14 @@ void LockController::cancelUnlockRequest()
 
 bool LockController::persistLockedState()
 {
-    QSaveFile stateFile(m_statePath);
-    if (!stateFile.open(QIODevice::WriteOnly))
+    // Written directly: SELinux doesn't let the shell make the link that QSaveFile ends with, and a file that isn't
+    // complete counts as locked anyway.
+    const int file = ::open(m_statePath.toLocal8Bit().constData(), O_WRONLY | O_CREAT | O_TRUNC | O_NOFOLLOW | O_CLOEXEC,
+                            0600);
+    if (file < 0)
         return false;
-    stateFile.setPermissions(QFileDevice::ReadOwner | QFileDevice::WriteOwner);
-    if (stateFile.write("locked\n") != 7)
-        return false;
-    return stateFile.commit();
+    const bool written = ::write(file, "locked\n", 7) == 7;
+    return ::close(file) == 0 && written;
 }
 
 void LockController::setState(State state)

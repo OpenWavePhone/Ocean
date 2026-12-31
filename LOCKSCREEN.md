@@ -2,7 +2,7 @@
 
 Ocean owns the lock controller in the compositor process. `LockController` keeps the authoritative state in C++, and `LockScreen.qml` is a presentation layer above the launcher and Wayland application surfaces. While locked, Ocean disables surface input, navigation gestures, keyboard shortcuts, Quick Menu access, and prompt presentation. Existing application processes and surfaces remain alive behind the lock layer.
 
-The controller atomically records `locked` in `/run/openwave/ocean-lock-state` with owner-only permissions. A launcher restart in the same boot therefore restores the locked state; an invalid state file also fails closed. `/run` is temporary storage, so this first version does not claim to provide secure boot-time locking. The lock is requested from the Quick Menu or the power key. The screen-off state is a dimmed layout drawn by Ocean; it does not switch the display off or suspend. In the current image `/run/openwave` is writable only by root, so Ocean cannot write the state file: each lock logs a persistence error and a launcher restart does not restore the lock.
+The controller records `locked` in `$XDG_RUNTIME_DIR/ocean-lock-state` with owner-only permissions. A launcher restart in the same boot therefore restores the locked state; an invalid or incomplete state file also counts as locked. `/run` is temporary storage, so this first version does not claim to provide secure boot-time locking. The lock is requested from the Quick Menu or the power key. The screen-off state is a dimmed layout drawn by Ocean; it does not switch the display off or suspend.
 
 The current completion flow is development-only, although the screen now reads **Swipe up to unlock**. A sufficiently long upward swipe from the lower screen starts the development-only unlock path. It is not credential authentication and must not be represented as a secure device lock. A future credential backend must authenticate in a trusted service, protect a password hash, throttle attempts, and only then authorize the controller to clear the session lock.
 
@@ -16,7 +16,7 @@ The Plasma review informed only the trusted-overlay ownership boundary; no upstr
 
 ## Phone keys
 
-`PhoneKeys` filters key events before Wayland clients see them. F8 is Power, F7 Volume up and F6 Volume down; hardware volume and power keys act the same. On machines with an ACPI power button the hardware power key is left to `acpid`, which keeps the virtual machine's shut-down command working.
+`PhoneKeys` filters key events before Wayland clients see them. F8 is Power, F7 Volume up and F6 Volume down; hardware volume and power keys act the same. On machines with an ACPI power button the hardware power key is left to `systemd-logind`, which keeps the virtual machine's shut-down command working. Everywhere else the system's `71-openwave-power-key.rules` keeps logind away from the key; without that rule a short press also powers the phone off.
 
 | Key | Screen on | Screen off |
 | --- | --- | --- |

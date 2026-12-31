@@ -3,6 +3,8 @@ Description=OceanShell native OpenWave session
 Requires=dbus.socket openwave-identityd.socket user@1000.service com.openwave.appd.service com.openwave.permissiond.service powerd.service
 After=systemd-udevd.service systemd-logind.service dbus.service openwave-identityd.socket user@1000.service loggerd.service com.openwave.appd.service com.openwave.permissiond.service powerd.service
 Wants=systemd-logind.service loggerd.service
+# Without the shell the screen stays dead, so never give up on it.
+StartLimitIntervalSec=0
 
 [Service]
 Type=exec
@@ -33,6 +35,8 @@ ExecStart=/System/Applications/com.openwave.shell/bin/ocean-launcher
 ExecStartPost=/System/Services/openwave-register-service-identity ocean
 ExecStartPost=/System/Services/openwave-wait-dbus system org.openwave.Shell
 ExecStopPost=-/System/Services/openwave-register-service-identity --invalidate ocean
+Restart=always
+RestartSec=1
 
 [Install]
 WantedBy=graphical.target
