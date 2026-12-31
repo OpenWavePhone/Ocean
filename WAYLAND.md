@@ -82,7 +82,7 @@ An application that asks for fullscreen gets the whole screen, and the status ba
 
 ## On top of phoc
 
-[phoc](https://gitlab.gnome.org/World/Phosh/phoc) is the compositor of Phosh. With `OPENWAVE_DISPLAY_BACKEND=phoc` it opens the display, reads the touchscreen and draws the applications. OceanShell is then an ordinary program that lies over them: home screen, status bar, quick menu, lock screen, questions and keyboard. **This is an experiment.** phoc is in the image only with `openwave_phoc = true`, and no service starts it yet. It was only tried in a virtual ARM64 phone, with phoc 0.59: Debian's, and the one that OpenWave builds.
+[phoc](https://gitlab.gnome.org/World/Phosh/phoc) is the compositor of Phosh. With `OPENWAVE_DISPLAY_BACKEND=phoc` it opens the display, reads the touchscreen and draws the applications. OceanShell is then an ordinary program that lies over them: home screen, status bar, quick menu, lock screen, questions and keyboard. **This is an experiment.** An image built with `openwave_phoc = true` contains phoc and starts OceanShell on it. It was only tried in a virtual ARM64 phone, with phoc 0.59: Debian's, and the one that OpenWave builds.
 
 ```
 applications --- wayland-0 (opened by OceanShell, restricted) ---+
@@ -103,12 +103,14 @@ openwave-keyboard --- wayland-ocean --- OceanShell
 
 Where an application is in front, the shell's window is transparent and takes no touches, except at its handles. Applications connect to `wayland-0` as always, so appd needs no change. phoc knows that socket as restricted and hides from it everything only a shell should do: pictures of the screen, made-up key presses, the list of windows and layers.
 
-What it needs:
+What it needs, all of it in `userspace/phoc` and installed by that switch:
 
-- phoc started with `--socket wayland-phoc --no-xwayland`, `WLR_BACKENDS=drm,libinput`, and `scale` in its configuration set to twice the shell's scale (`1.4` for 544x960).
-- For `openwave-ocean.service`: `OPENWAVE_DISPLAY_BACKEND=phoc`, `WAYLAND_DISPLAY=wayland-phoc` and `After=` phoc's service.
+- `openwave-phoc.service`, which starts phoc with `--socket wayland-phoc --no-xwayland` and `WLR_BACKENDS=drm,libinput`.
+- `/etc/openwave/phoc.ini` with `fit=384x683`, half of what the shell is designed for. phoc then works out the scale from the screen (`1.4` for 544x960). `fit` is OpenWave's addition; with a phoc without `patches/phoc/scale-to-fit.patch`, set `scale` to twice the shell's scale instead.
+- For `openwave-ocean.service`: `OPENWAVE_DISPLAY_BACKEND=phoc`, `WAYLAND_DISPLAY=wayland-phoc`, and `Wants=` and `After=` phoc's service.
 - For `com.openwave.keyboard.service`: `WAYLAND_DISPLAY=wayland-ocean`.
-- For `waydroid.service`, if Android is used: `OPENWAVE_DISPLAY_SCALE` with the same `scale` as in phoc's configuration.
+- For `waydroid.service`, if Android is used: `OPENWAVE_DISPLAY_BACKEND=phoc`.
+- For `/usr/bin/phoc`: the shell's SELinux label, because it opens the screen and the input devices in the shell's place.
 - `patches/qt/qtbase-text-input-v3-field.patch`. Without it, the keyboard opens in applications that have no text field.
 
 What is different from the shell on its own:
@@ -124,7 +126,7 @@ What is different from the shell on its own:
 
 Android is one ordinary window without a border, named `Waydroid`, and phoc treats it like any other. Ocean only asks appd which Android application is in it, for the cards and the status bar.
 
-`userspace/waydroid/configure_windows.py` reads the resolution of the connected screen before Waydroid starts, and writes the size of the window into Waydroid's configuration (`persist.waydroid.width` and `persist.waydroid.height`): the screen without the status bar, divided by the scale. It does this only with `OPENWAVE_DISPLAY_SCALE`. Without phoc the size stays empty, so that the window follows the shell when the screen turns.
+`userspace/waydroid/configure_windows.py` reads the resolution of the connected screen before Waydroid starts, and writes the size of the window into Waydroid's configuration (`persist.waydroid.width` and `persist.waydroid.height`): the screen without the status bar, divided by phoc's scale, which it works out the same way. It does this only with `OPENWAVE_DISPLAY_BACKEND=phoc`. Without phoc the size stays empty, so that the window follows the shell when the screen turns.
 
 The on-screen keyboard lies over Android's window instead of making it smaller. Android gets the text and the keyboard's height through appd, as without phoc.
 
