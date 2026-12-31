@@ -101,26 +101,39 @@ openwave-keyboard --- wayland-ocean --- OceanShell
 | A still picture of a window, for the transitions and behind the blurred menus; the side buttons | `phosh_private` |
 | Write into text fields | `zwp_input_method_v2`, and `zwp_virtual_keyboard_v1` for Backspace, Enter and Back |
 | Screenshots | `zwlr_screencopy_manager_v1` |
+| Turn the screen | `zwlr_output_manager_v1` |
 | The applications' socket | `wp_security_context_manager_v1` |
 
 Where an application is in front, the shell's window is transparent and takes no touches, except at its handles. Applications connect to `wayland-0` as always, so appd needs no change. phoc knows that socket as restricted and hides from it everything only a shell should do: pictures of the screen, made-up key presses, the list of windows and layers.
 
 What it needs, all of it in `phoc/` of this repository and installed together with phoc:
 
-- `openwave-phoc.service`, which starts phoc with `--socket wayland-phoc --no-xwayland` and `WLR_BACKENDS=drm,libinput`.
+- `openwave-phoc.service`, which starts phoc with `--socket wayland-phoc --no-xwayland` and `WLR_BACKENDS=drm,libinput`. `PHOC_DEBUG=ignore-state` keeps phoc from remembering a turned screen until the next start.
 - `phoc.ini` with `fit=384x683`, half of what the shell is designed for. phoc then works out the scale from the screen (`1.4` for 544x960). `fit` is OpenWave's addition; with a phoc without `patches/phoc/scale-to-fit.patch`, set `scale` to twice the shell's scale instead.
 - For `openwave-ocean.service`: `OPENWAVE_DISPLAY_BACKEND=phoc`, `WAYLAND_DISPLAY=wayland-phoc`, and `Wants=` and `After=` phoc's service.
 - For `com.openwave.keyboard.service`: `WAYLAND_DISPLAY=wayland-ocean`.
 - For `waydroid.service`, if Android is used: `OPENWAVE_DISPLAY_BACKEND=phoc`.
 - For `bin/phoc` in the shell's folder: the shell's SELinux label, because it opens the screen and the input devices in the shell's place.
 - `patches/qt/qtbase-text-input-v3-field.patch`. Without it, the keyboard opens in applications that have no text field.
+- `patches/phoc/touch-any-screen.patch`, for screens phoc doesn't count as built in, such as HDMI or a virtual machine's. Without it, touches land in the wrong place there once the screen is turned.
 
-What is different from the shell on its own:
+### Turning the screen
 
-- The screen doesn't rotate, and floating panels don't work.
+Without phoc, Ocean turns its own picture and the windows in it. With phoc, Ocean asks phoc to turn the whole screen, and phoc gives every window its new size. phoc covers the screen until they have all redrawn, so there is no turning animation, only a short fade.
+
+- The dock and the application drawer stay at the bottom edge of the phone, as without phoc.
+- The lock screen and Android are always upright.
+- After Ocean restarts, and after the lock screen or Android closes, the screen follows the sensor again. Without a sensor it goes back to upright.
+- Which way is upright is noted in `$XDG_RUNTIME_DIR/ocean-upright` at the first start, because phoc keeps the screen turned when only Ocean restarts.
+
+An application should choose its text size by the shorter side of its window, not by the height. Otherwise everything shrinks when the phone is turned or the keyboard opens.
+
+### What is different from the shell on its own
+
+- Floating panels don't work.
 - The cards of recent applications show only the name and the icon, not what the application puts on its card.
 - An application is recognised by the name its window gives itself, because phoc doesn't tell which process a window belongs to.
-- While the keyboard is open, applications get a smaller window instead of being pushed up. Those that fit their page to the window's height, such as Settings, look smaller then.
+- While the keyboard is open, applications get a smaller window instead of being pushed up. On a turned screen that leaves room for only one or two rows.
 - The keyboard gives no automatic capitals or suggestions.
 - F6 to F8 don't work as side buttons. The real buttons do.
 
@@ -128,7 +141,7 @@ What is different from the shell on its own:
 
 Android is one ordinary window without a border, named `Waydroid`, and phoc treats it like any other. Ocean only asks appd which Android application is in it, for the cards and the status bar.
 
-`userspace/waydroid/configure_windows.py` reads the resolution of the connected screen before Waydroid starts, and writes the size of the window into Waydroid's configuration (`persist.waydroid.width` and `persist.waydroid.height`): the screen without the status bar, divided by phoc's scale, which it works out the same way. It does this only with `OPENWAVE_DISPLAY_BACKEND=phoc`. Without phoc the size stays empty, so that the window follows the shell when the screen turns.
+`userspace/waydroid/configure_windows.py` reads the resolution of the connected screen before Waydroid starts, and writes the size of the window into Waydroid's configuration (`persist.waydroid.width` and `persist.waydroid.height`): the screen without the status bar, divided by phoc's scale, which it works out the same way. It does this only with `OPENWAVE_DISPLAY_BACKEND=phoc`. Without phoc the size stays empty, so that the window follows the shell when the screen turns. With phoc the size is fixed, so Ocean keeps the screen upright while Android is in front.
 
 The on-screen keyboard lies over Android's window instead of making it smaller. Android gets the text and the keyboard's height through appd, as without phoc.
 

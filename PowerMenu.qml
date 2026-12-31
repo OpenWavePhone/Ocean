@@ -20,7 +20,7 @@ FocusScope {
     readonly property real restLevel: 150
     readonly property real maximumLevel: 540
     readonly property real offscreenLevel: 720
-    readonly property real unit: Math.min(width / 390, height / 694)
+    readonly property real unit: Math.min(Math.min(width, height) / 390, Math.max(width, height) / 694)
     readonly property real verticalUnit: height / 694
     readonly property var stops: [
         { action: "lock", label: qsTr("Lock"), release: qsTr("Let go to lock"), at: 270 },

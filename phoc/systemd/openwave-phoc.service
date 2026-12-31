@@ -19,6 +19,8 @@ Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
 Environment=GSETTINGS_BACKEND=memory
 Environment=GSETTINGS_SCHEMA_DIR=/System/Applications/com.openwave.shell/share/phoc/schemas
 Environment=WLR_BACKENDS=drm,libinput
+# phoc would remember a turned screen for the phone's next start.
+Environment=PHOC_DEBUG=ignore-state
 Environment=LIBINPUT_QUIRKS_DIR=/System/Applications/com.openwave.shell/share/phoc/libinput
 # The user may open the screen and the input devices directly, as OceanShell does without phoc.
 Environment=LIBSEAT_BACKEND=noop

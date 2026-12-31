@@ -21,6 +21,8 @@ Item {
     property real progress: 0
     property int columns: 5
     property bool rotated: false
+    // Whether the menu lies on its side in its window. It doesn't when the window has turned as well.
+    property bool sideways: rotated
     signal lockRequested()
     signal rotateRequested()
     signal addAppletsRequested()
@@ -489,8 +491,8 @@ Item {
         DragHandler {
             id: pullGesture
             target: null
-            xAxis.enabled: menu.rotated
-            yAxis.enabled: !menu.rotated
+            xAxis.enabled: menu.sideways
+            yAxis.enabled: !menu.sideways
             property real initialProgress: 0
             property real previousY: 0
             property double previousTime: 0

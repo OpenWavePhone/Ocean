@@ -12,7 +12,7 @@ ApplicationWindow {
 
     readonly property real displayScale: typeof Wallpaper !== "undefined" && Wallpaper && Wallpaper.displayScale > 0
         ? Wallpaper.displayScale : 1
-    readonly property real contentScale: Math.min(width / 768, height / 1366) * displayScale
+    readonly property real contentScale: Math.min(width / (lying ? 1366 : 768), height / (lying ? 768 : 1366)) * displayScale
     // Set when phoc draws the applications' windows. This window then lies over them and is transparent where an
     // application is in front.
     property var phoc: null
@@ -27,20 +27,25 @@ ApplicationWindow {
     readonly property Item backdropItem: !applicationVisible ? wallpaperImage : outside ? appPicture : applicationLayer
     property int rotationAngle: 0
     readonly property bool landscape: rotationAngle !== 0
+    // phoc turns the whole screen, and this window with it. Without phoc only what is in the window turns.
+    readonly property bool lying: outside && landscape
     property bool rotating: false
     property real foldAmount: 1
     property int targetAngle: 0
     property var orientationSensor: null
     property bool sensorPending: false
-    // phoc would have to turn the whole screen instead.
-    readonly property bool rotationBlocked: outside || rotating || sessionLocked || transitionBusy || appLoading
-        || promptModal || pendingTerminationAppId !== "" || recentTransition.active
+    readonly property bool rotationBlocked: rotating || sessionLocked || transitionBusy || appLoading
+        || promptModal || pendingTerminationAppId !== "" || recentTransition.active || (outside && androidInFront)
     function rotate() {
         turnTo(landscape ? 0 : 90)
     }
     function turnTo(angle) {
         if (rotationBlocked || angle === rotationAngle)
             return
+        if (outside) {
+            turnOutside(angle)
+            return
+        }
         if (reduceMotion) {
             setRotation(angle)
             return
@@ -48,6 +53,47 @@ ApplicationWindow {
         targetAngle = angle
         rotating = true
         rotateAnimation.start()
+    }
+    // phoc keeps the screen black until everything has its new size. This window gets its own shortly before or after
+    // phoc's answer, and only then the layout may change.
+    property bool wasWide: false
+    function turnOutside(angle) {
+        targetAngle = angle
+        wasWide = width > height
+        rotating = true
+        turnTimeout.restart()
+        phoc.turn(angle)
+    }
+    function watchTurn() {
+        if (!rotating || phoc.angle !== targetAngle)
+            return
+        const changesShape = (targetAngle === 0) !== (rotationAngle === 0)
+        if (!changesShape || (width > height) !== wasWide)
+            finishTurn()
+    }
+    function finishTurn() {
+        turnTimeout.stop()
+        setRotation(phoc.angle)
+        rotating = false
+    }
+    onWidthChanged: if (outside) watchTurn()
+    onHeightChanged: if (outside) watchTurn()
+    // phoc may have refused, and a square screen has only one shape.
+    Timer {
+        id: turnTimeout
+        interval: 2000
+        onTriggered: root.finishTurn()
+    }
+    // Android's window has one size, for the upright screen.
+    onAndroidInFrontChanged: {
+        if (!outside)
+            return
+        if (androidInFront) {
+            resetRotation()
+        } else {
+            sensorPending = true
+            Qt.callLater(followSensor)
+        }
     }
     function followSensor() {
         if (!sensorPending || rotationBlocked || !orientationSensor)
@@ -80,6 +126,11 @@ ApplicationWindow {
         drawerSheet.y = drawerSheet.open ? drawerSheet.openY : drawerSheet.closedY
     }
     function resetRotation() {
+        if (outside) {
+            if (rotating || rotationAngle !== 0)
+                turnOutside(0)
+            return
+        }
         rotateAnimation.stop()
         rotating = false
         foldAmount = 1
@@ -378,6 +429,10 @@ ApplicationWindow {
     Connections {
         target: root.phoc
         function onWindowOpened(toplevel) { root.attachOutside(toplevel) }
+        function onAngleChanged() {
+            if (root.rotating) root.watchTurn()
+            else root.setRotation(root.phoc.angle)
+        }
         function onTextFieldChanged(active, numeric, secret) {
             if (root.dropletInput && root.phocTypes)
                 root.dropletInput.setRemoteField(active && root.liveWindow !== null && !root.promptModal, numeric, secret)
@@ -394,20 +449,19 @@ ApplicationWindow {
     readonly property var touchAreas: {
         if (!outside || covering || contentScale <= 0)
             return []
-        const area = (x, y, width, height) => oceanScreen.mapToItem(null, x, y, width, height)
-        const list = [area(oceanScreen.width - edgeNavigation.edgeWidth, 0, edgeNavigation.edgeWidth, oceanScreen.height)]
+        const list = [Qt.rect(oceanScreen.width - edgeNavigation.edgeWidth, 0, edgeNavigation.edgeWidth, oceanScreen.height)]
         const handle = quickMenuHandleLayer.children.length > 0 ? quickMenuHandleLayer.children[0] : null
         if (handle && handle.visible)
-            list.push(area(handle.x, handle.y, handle.width, handle.height))
+            list.push(Qt.rect(handle.x, handle.y, handle.width, handle.height))
         if (dropletLayer.coverage > 0)
-            list.push(area(0, oceanScreen.height - dropletLayer.coverage, oceanScreen.width, dropletLayer.coverage))
+            list.push(Qt.rect(0, oceanScreen.height - dropletLayer.coverage, oceanScreen.width, dropletLayer.coverage))
         if (callLayer.present && callLayer.minimised)
-            list.push(callLayer.miniItem.mapToItem(null, 0, 0, callLayer.miniItem.width, callLayer.miniItem.height))
+            list.push(callLayer.miniItem.mapToItem(oceanScreen, 0, 0, callLayer.miniItem.width, callLayer.miniItem.height))
         return list
     }
     function reach() {
         if (!outside) return
-        phoc.setTouchAreas(covering, touchAreas)
+        phoc.setTouchAreas(covering, touchAreas.map(area => oceanScreen.mapToItem(null, area)))
         phoc.setKeyboardFocus(wantsKeys)
     }
     onCoveringChanged: if (outside) Qt.callLater(reach)
@@ -751,6 +805,7 @@ ApplicationWindow {
     Component.onCompleted: {
         soundsReady = true
         if (outside) {
+            rotationAngle = phoc.angle
             for (const toplevel of phoc.windows())
                 attachOutside(toplevel)
         }
@@ -1715,16 +1770,16 @@ ApplicationWindow {
         objectName: "oceanScreen"
 
         width: root.contentScale > 0
-               ? (root.landscape ? root.height : root.width) / root.contentScale
+               ? (root.landscape && !root.outside ? root.height : root.width) / root.contentScale
                : (root.landscape ? 1366 : 768)
         height: root.contentScale > 0
-                ? (root.landscape ? root.width : root.height) / root.contentScale
+                ? (root.landscape && !root.outside ? root.width : root.height) / root.contentScale
                 : (root.landscape ? 768 : 1366)
 
         x: (root.width - width) / 2
         y: (root.height - height) / 2
         scale: root.contentScale
-        rotation: root.rotationAngle
+        rotation: root.outside ? 0 : root.rotationAngle
         transformOrigin: Item.Center
         transform: Scale {
             origin.x: oceanScreen.width / 2
@@ -2267,7 +2322,10 @@ ApplicationWindow {
                             if (handleDrag.active)
                                 snapAnimation.stop()
                             else {
-                                const releaseVelocityY = handleDrag.centroid.velocity.y
+                                // In the window's own directions. The drawer always comes from the same edge of the phone.
+                                const velocity = handleDrag.centroid.velocity
+                                const releaseVelocityY = !root.lying ? velocity.y
+                                    : root.rotationAngle > 0 ? velocity.x : -velocity.x
                                 Qt.callLater(function() { drawerSheet.settle(releaseVelocityY) })
                             }
                         }
@@ -2715,6 +2773,7 @@ ApplicationWindow {
                      && !recentTransition.active && !root.transitionBusy
                      && !root.promptModal && !root.sessionLocked && !callLayer.covering
             rotated: root.landscape
+            sideways: root.landscape && !root.outside
             onLockRequested: root.lockSession()
             onRotateRequested: root.rotate()
             onAddAppletsRequested: root.openSettingsForDetails()

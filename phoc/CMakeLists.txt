@@ -8,6 +8,7 @@ qt6_generate_wayland_protocol_client_sources(ocean-phoc
           "${CMAKE_CURRENT_SOURCE_DIR}/protocols/phosh-private.xml"
           "${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-foreign-toplevel-management-unstable-v1.xml"
           "${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-screencopy-unstable-v1.xml"
+          "${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-output-management-unstable-v1.xml"
           "${CMAKE_CURRENT_SOURCE_DIR}/protocols/input-method-unstable-v2.xml"
           "${CMAKE_CURRENT_SOURCE_DIR}/protocols/virtual-keyboard-unstable-v1.xml")
 # phosh-private hands out screencopy's frames, but its generated header doesn't declare them.

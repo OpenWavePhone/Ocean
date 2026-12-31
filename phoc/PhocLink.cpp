@@ -6,6 +6,7 @@
 #include "qwayland-virtual-keyboard-unstable-v1.h"
 #include "qwayland-wlr-foreign-toplevel-management-unstable-v1.h"
 #include "qwayland-wlr-layer-shell-unstable-v1.h"
+#include "qwayland-wlr-output-management-unstable-v1.h"
 #include "qwayland-wlr-screencopy-unstable-v1.h"
 
 #include <QDateTime>
@@ -15,11 +16,14 @@
 #include <QHash>
 #include <QJSEngine>
 #include <QQuickWindow>
+#include <QScreen>
 #include <QTimer>
+#include <QTransform>
 #include <QtWaylandClient/private/qwaylandshellintegration_p.h>
 #include <QtWaylandClient/private/qwaylandshellsurface_p.h>
 #include <QtWaylandClient/private/qwaylandwindow_p.h>
 
+#include <algorithm>
 #include <fcntl.h>
 #include <functional>
 #include <sys/mman.h>
@@ -28,6 +32,7 @@
 #include <sys/un.h>
 #include <unistd.h>
 #include <utility>
+#include <vector>
 
 namespace {
 
@@ -394,6 +399,159 @@ private:
     bool m_tapped = false;
 };
 
+// Turns the screen. Wayland counts quarter turns to the left.
+class ScreenTurner final : public QtWayland::zwlr_output_manager_v1
+{
+public:
+    explicit ScreenTurner(std::function<void()> turned) : m_turned(std::move(turned)) {}
+
+    int angle() const { return degrees(m_transform - m_upright); }
+    // Against the panel itself, which may be built in on its side.
+    int panelAngle() const { return degrees(m_transform); }
+
+    void turn(int angle)
+    {
+        // The third bit stands for a mirrored picture.
+        m_wanted = (m_upright & 4) | ((m_upright + (angle > 0 ? 3 : angle < 0 ? 1 : 0)) & 3);
+        apply();
+    }
+
+private:
+    struct Head final : public QtWayland::zwlr_output_head_v1
+    {
+        explicit Head(struct ::zwlr_output_head_v1 *object) : QtWayland::zwlr_output_head_v1(object) {}
+        ~Head() override { ::zwlr_output_head_v1_destroy(object()); }
+
+        void zwlr_output_head_v1_name(const QString &value) override { name = value; }
+        // Never release a mode in newer versions of the protocol: wlroots counts on it when it tells the current one.
+        void zwlr_output_head_v1_mode(struct ::zwlr_output_mode_v1 *mode) override { ::zwlr_output_mode_v1_destroy(mode); }
+        void zwlr_output_head_v1_enabled(int32_t value) override { enabled = value; }
+        void zwlr_output_head_v1_transform(int32_t value) override { transform = value; }
+        void zwlr_output_head_v1_finished() override { finished = true; }
+
+        QString name;
+        int transform = WL_OUTPUT_TRANSFORM_NORMAL;
+        bool enabled = false;
+        bool finished = false;
+    };
+
+    struct Request final : public QtWayland::zwlr_output_configuration_v1
+    {
+        Request(struct ::zwlr_output_configuration_v1 *object, ScreenTurner *turner)
+            : QtWayland::zwlr_output_configuration_v1(object), turner(turner) {}
+        ~Request() override { destroy(); }
+
+        // These delete the request, so nothing may follow.
+        void zwlr_output_configuration_v1_succeeded() override { turner->answered(true); }
+        void zwlr_output_configuration_v1_failed() override { turner->answered(false); }
+        // Something else about the screens changed at the same moment.
+        void zwlr_output_configuration_v1_cancelled() override { turner->answered(true); }
+
+        ScreenTurner *turner;
+    };
+
+    static int degrees(int transform)
+    {
+        constexpr int turns[] = {0, -90, 180, 90};
+        return turns[transform & 3];
+    }
+
+    // The screen that the shell's window is on.
+    Head *head() const
+    {
+        const QScreen *screen = QGuiApplication::primaryScreen();
+        Head *first = nullptr;
+        for (const auto &head : m_heads) {
+            if (!head->enabled)
+                continue;
+            if (screen && head->name == screen->name())
+                return head.get();
+            if (!first)
+                first = head.get();
+        }
+        return first;
+    }
+
+    // phoc starts with the screen upright, and leaves it turned when only the shell starts again. So the first shell
+    // that sees it makes a note, which is gone after the phone's next start.
+    static int upright(int transform)
+    {
+        QFile note(qEnvironmentVariable("XDG_RUNTIME_DIR") + QStringLiteral("/ocean-upright"));
+        if (note.open(QIODevice::ReadOnly)) {
+            bool ok = false;
+            const int noted = note.readAll().toInt(&ok);
+            return ok ? noted & 7 : transform;
+        }
+        if (!note.open(QIODevice::WriteOnly) || note.write(QByteArray::number(transform)) < 1)
+            qWarning().noquote() << "Can't note how the screen is turned:" << note.errorString();
+        return transform;
+    }
+
+    void zwlr_output_manager_v1_head(struct ::zwlr_output_head_v1 *object) override
+    {
+        m_heads.push_back(std::make_unique<Head>(object));
+    }
+
+    void zwlr_output_manager_v1_done(uint32_t serial) override
+    {
+        m_serial = serial;
+        m_heads.erase(std::remove_if(m_heads.begin(), m_heads.end(), [](const auto &head) { return head->finished; }),
+                      m_heads.end());
+        const Head *shown = head();
+        if (!shown)
+            return;
+        const int before = angle();
+        m_transform = shown->transform;
+        if (!std::exchange(m_known, true)) {
+            m_upright = upright(m_transform);
+            m_wanted = m_transform;
+        }
+        if (angle() != before)
+            m_turned();
+        apply();
+    }
+
+    void apply()
+    {
+        const Head *shown = head();
+        if (m_request || !shown || m_wanted == shown->transform)
+            return;
+        m_request = std::make_unique<Request>(create_configuration(m_serial), this);
+        // Whatever isn't mentioned about a screen stays, but every screen has to be mentioned.
+        for (const auto &head : m_heads) {
+            if (!head->enabled) {
+                m_request->disable_head(head->object());
+                continue;
+            }
+            auto *settings = m_request->enable_head(head->object());
+            if (head.get() == shown)
+                zwlr_output_configuration_head_v1_set_transform(settings, m_wanted);
+            zwlr_output_configuration_head_v1_destroy(settings);
+        }
+        m_request->apply();
+    }
+
+    void answered(bool possible)
+    {
+        m_request.reset();
+        if (!possible) {
+            qWarning() << "phoc can't turn the screen";
+            m_wanted = m_transform;
+        }
+        // It may have to turn further in the meantime, or back.
+        apply();
+    }
+
+    std::function<void()> m_turned;
+    std::vector<std::unique_ptr<Head>> m_heads;
+    std::unique_ptr<Request> m_request;
+    uint32_t m_serial = 0;
+    int m_wanted = 0;
+    int m_transform = 0;
+    int m_upright = 0;
+    bool m_known = false;
+};
+
 struct SpecialKey {
     int key;
     uint32_t code; // from linux/input-event-codes.h
@@ -542,6 +700,8 @@ struct PhocLink::Private final : public QtWayland::zwlr_foreign_toplevel_manager
             self->inputMethods.init(registry, int(name), 1);
         else if (is(QtWayland::zwp_virtual_keyboard_manager_v1::interface()))
             self->virtualKeyboards.init(registry, int(name), 1);
+        else if (is(QtWayland::zwlr_output_manager_v1::interface()))
+            self->turner.init(registry, int(name), 1);
         else if (is(QtWayland::zwlr_foreign_toplevel_manager_v1::interface()) && version >= 3)
             self->init(registry, int(name), 3);
     }
@@ -575,6 +735,7 @@ struct PhocLink::Private final : public QtWayland::zwlr_foreign_toplevel_manager
     QtWayland::wp_security_context_manager_v1 security;
     QtWayland::zwp_input_method_manager_v2 inputMethods;
     QtWayland::zwp_virtual_keyboard_manager_v1 virtualKeyboards;
+    ScreenTurner turner{[this] { emit link->angleChanged(); }};
     Shell shell;
     QPointer<QQuickWindow> window;
     QTimer fieldLeft;
@@ -618,6 +779,7 @@ QString PhocLink::start()
     need(d->security.isInitialized(), "wp_security_context_manager_v1");
     need(d->inputMethods.isInitialized(), "zwp_input_method_manager_v2");
     need(d->virtualKeyboards.isInitialized(), "zwp_virtual_keyboard_manager_v1");
+    need(d->turner.isInitialized(), "zwlr_output_manager_v1");
     if (!missing.isEmpty())
         return QStringLiteral("the Wayland session doesn't offer ") + missing.join(QStringLiteral(", "));
 
@@ -637,6 +799,8 @@ QString PhocLink::start()
     d->fieldLeft.setInterval(50);
     connect(&d->fieldLeft, &QTimer::timeout, this, [this] { emit textFieldChanged(false, false, false); });
     d->keys = std::make_unique<SpecialKeys>(d->virtualKeyboards.create_virtual_keyboard(d->seat));
+    // The shell starts with the screen as it is, so wait for phoc to describe it.
+    wl_display_roundtrip(wayland->display());
     return {};
 }
 
@@ -722,6 +886,16 @@ qreal PhocLink::windowScale() const
     return d->window ? d->window->devicePixelRatio() : 1;
 }
 
+int PhocLink::angle() const
+{
+    return d->turner.angle();
+}
+
+void PhocLink::turn(int angle)
+{
+    d->turner.turn(angle);
+}
+
 bool PhocLink::eventFilter(QObject *watched, QEvent *event)
 {
     if (event->type() == QEvent::DevicePixelRatioChange)
@@ -784,8 +958,11 @@ void PhocLink::takeScreenshot(const QJSValue &done)
         d->deliver(done, {});
         return;
     }
-    new Frame(d->screen.capture_output(0, screen->output()), d->shm,
-              [this, done](const QImage &image) { d->deliver(done, image); });
+    // phoc gives the picture the way it lies on the panel.
+    new Frame(d->screen.capture_output(0, screen->output()), d->shm, [this, done](const QImage &image) {
+        const int angle = d->turner.panelAngle();
+        d->deliver(done, angle && !image.isNull() ? image.transformed(QTransform().rotate(-angle)) : image);
+    });
 }
 
 void PhocLink::commitText(const QString &text)

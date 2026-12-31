@@ -11,7 +11,8 @@ FocusScope {
     property var backend: null
     property bool reduceMotion: false
     property bool canPresent: true
-    readonly property real uiScale: Math.max(0.01, Math.min(width / 768, height / 1366))
+    // The same size upright and turned. What doesn't fit scrolls.
+    readonly property real uiScale: Math.max(0.01, Math.min(Math.min(width, height) / 768, Math.max(width, height) / 1366))
     property color dimColor: "black"
     property real dimOpacity: 0.38
     property Item backdrop: null

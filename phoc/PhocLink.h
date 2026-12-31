@@ -55,6 +55,8 @@ class PhocLink : public QObject
     Q_OBJECT
     // Pixels for each unit of the shell's window.
     Q_PROPERTY(qreal windowScale READ windowScale NOTIFY windowScaleChanged)
+    // How far everything on the screen is turned, in degrees to the right: 0 with the phone upright, 90 or -90.
+    Q_PROPERTY(int angle READ angle NOTIFY angleChanged)
 
 public:
     explicit PhocLink(QObject *parent = nullptr);
@@ -68,6 +70,7 @@ public:
     // Puts the shell's window over everything else. Before it is shown for the first time.
     bool attach(QQuickWindow *window);
     qreal windowScale() const;
+    int angle() const;
 
     // The windows that are open already. After a restart, phoc lists them before the shell can listen.
     Q_INVOKABLE QObjectList windows() const;
@@ -79,6 +82,9 @@ public:
     Q_INVOKABLE void setKeyboardFocus(bool wanted);
     // Room that applications leave free at the top and at the bottom of the screen.
     Q_INVOKABLE void reserve(int top, int bottom);
+
+    // Turns the screen. angleChanged() tells when it has happened, and the shell's window gets its new size around then.
+    Q_INVOKABLE void turn(int angle);
 
     // Call `done` with a QImage, which is null when there is no picture.
     Q_INVOKABLE void takePicture(PhocToplevel *window, int maxWidth, int maxHeight, const QJSValue &done);
@@ -97,6 +103,7 @@ signals:
     // The side buttons, which reach the shell whichever application is in front.
     void phoneKey(int key, bool pressed);
     void windowScaleChanged();
+    void angleChanged();
 
 protected:
     bool eventFilter(QObject *watched, QEvent *event) override;
