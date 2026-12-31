@@ -296,6 +296,8 @@ ApplicationWindow {
     }
     readonly property bool androidInFront: applicationVisible && !sessionLocked && foregroundSurface !== null
         && foregroundSurface.androidWindow === true
+    // The keyboard writes through phoc, except into Android's window: Android has its own way in.
+    readonly property bool phocTypes: outside && !androidInFront
 
     function applyAndroidKeyboard(shown, numeric, secret) {
         if (!dropletInput || !dropletInput.setRemoteField)
@@ -350,19 +352,19 @@ ApplicationWindow {
         target: root.dropletInput
         ignoreUnknownSignals: true
         function onRemoteCommit(text) {
-            if (root.outside) root.phoc.commitText(text)
+            if (root.phocTypes) root.phoc.commitText(text)
             else root.appController.sendAndroidInput("commit", text)
         }
         function onRemotePreedit(text) {
-            if (root.outside) root.phoc.preeditText(text)
+            if (root.phocTypes) root.phoc.preeditText(text)
             else root.appController.sendAndroidInput("preedit", text)
         }
         function onRemoteDelete(before, after) {
-            if (root.outside) root.phoc.deleteText(before, after)
+            if (root.phocTypes) root.phoc.deleteText(before, after)
             else root.appController.sendAndroidInput("delete", before + "," + after)
         }
         function onRemoteKey(key) {
-            if (root.outside) {
+            if (root.phocTypes) {
                 root.phoc.pressKey(key)
                 return
             }
@@ -370,14 +372,14 @@ ApplicationWindow {
             if (name)
                 root.appController.sendAndroidInput("key", name)
         }
-        function onRemoteDismissed() { if (!root.outside) root.appController.sendAndroidInput("hide", "") }
+        function onRemoteDismissed() { if (!root.phocTypes) root.appController.sendAndroidInput("hide", "") }
     }
 
     Connections {
         target: root.phoc
         function onWindowOpened(toplevel) { root.attachOutside(toplevel) }
         function onTextFieldChanged(active, numeric, secret) {
-            if (root.dropletInput)
+            if (root.dropletInput && root.phocTypes)
                 root.dropletInput.setRemoteField(active && root.liveWindow !== null && !root.promptModal, numeric, secret)
         }
     }
@@ -414,7 +416,7 @@ ApplicationWindow {
 
     // Room for the status bar and the keyboard.
     property int reservedTop: 0
-    readonly property int reservedBottom: outside && liveWindow && dropletInput && dropletInput.remote && dropletLayer.wanted
+    readonly property int reservedBottom: phocTypes && liveWindow && dropletInput && dropletInput.remote && dropletLayer.wanted
         ? Math.round(dropletLayer.keyboardHeight * contentScale) : 0
     onReservedTopChanged: if (outside) phoc.reserve(reservedTop, reservedBottom)
     onReservedBottomChanged: if (outside) phoc.reserve(reservedTop, reservedBottom)
@@ -748,6 +750,10 @@ ApplicationWindow {
     }
     Component.onCompleted: {
         soundsReady = true
+        if (outside) {
+            for (const toplevel of phoc.windows())
+                attachOutside(toplevel)
+        }
         if (qaGraphicsDiagnostics)
             console.info("OCEAN_QA root-created size=" + width + "x" + height
                          + " scale=" + contentScale + " visible=" + visible
@@ -1188,6 +1194,8 @@ ApplicationWindow {
             const id = appController ? appController.appIdForWindow(item.toplevel.appId, Object.keys(appSurfaces)) : ""
             if (!id) return false
             if (item.appId !== id) {
+                if (item.androidWindow && appSurfaces[item.appId] === item)
+                    delete appSurfaces[item.appId]
                 item.identify(id)
                 appSurfaces[id] = item
             }
@@ -1257,7 +1265,7 @@ ApplicationWindow {
 
     function captureAndroidCover() {
         const item = androidItem
-        if (!item || !item.appId || !item.surface || !item.surface.hasContent || !appController
+        if (outside || !item || !item.appId || !item.surface || !item.surface.hasContent || !appController
                 || foregroundSurface !== item || item.firstPresentationPending)
             return
         const appId = item.appId
@@ -2567,6 +2575,7 @@ ApplicationWindow {
                 width: applicationLayer.width
                 height: applicationLayer.height
                 onIdentified: root.showOutside(phocWindow)
+                onAndroidAppChanged: root.adoptAndroidWindow(phocWindow)
                 onClosed: root.detachApplication(phocWindow)
                 onMinimizeRequested: if (root.foregroundSurface === phocWindow) root.goHome()
             }

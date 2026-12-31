@@ -640,6 +640,17 @@ QString PhocLink::start()
     return {};
 }
 
+QObjectList PhocLink::windows() const
+{
+    QObjectList list;
+    for (auto *window : findChildren<PhocToplevel *>(Qt::FindDirectChildrenOnly)) {
+        // The others follow with windowOpened().
+        if (!window->m_handle->opened)
+            list.append(window);
+    }
+    return list;
+}
+
 QString PhocLink::openApplicationSocket(const QString &name)
 {
     const QByteArray path = QFile::encodeName(qEnvironmentVariable("XDG_RUNTIME_DIR") + u'/' + name);

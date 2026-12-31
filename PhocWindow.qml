@@ -19,7 +19,7 @@ Item {
     property bool firstPresentationPending: true
 
     readonly property bool outside: true
-    readonly property bool androidWindow: false
+    readonly property bool androidWindow: toplevel !== null && toplevel.appId === "Waydroid"
     readonly property bool fullscreen: toplevel !== null && toplevel.fullscreen
     property bool belowStatusBar: true
     readonly property real topInset: belowStatusBar && !fullscreen ? statusBarHeight : 0
@@ -33,13 +33,15 @@ Item {
 
     signal closed()
     signal identified()
+    signal androidAppChanged()
     signal minimizeRequested()
 
     function identify(id) {
         appId = id
         surface.client.processId = appController ? appController.processId(id) : 0
-        belowStatusBar = !appController || !appController.drawsUnderStatusBar(id)
+        belowStatusBar = androidWindow || !appController || !appController.drawsUnderStatusBar(id)
     }
+    function showFirstFrame() { identified() }
     function watchTextInput() {}
     function takeFocus() {}
 
@@ -86,7 +88,8 @@ Item {
     Connections {
         target: root.appController
         function onRunningAppsChanged() {
-            if (root.appId) root.surface.client.processId = root.appController.processId(root.appId)
+            if (root.androidWindow) root.androidAppChanged()
+            else if (root.appId) root.surface.client.processId = root.appController.processId(root.appId)
             else root.identified()
         }
         function onRegistryChanged() { if (root.appId) root.identify(root.appId) }

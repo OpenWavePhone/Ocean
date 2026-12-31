@@ -3,6 +3,7 @@
 #include <QImage>
 #include <QJSValue>
 #include <QObject>
+#include <QObjectList>
 #include <QVariantList>
 #include <memory>
 
@@ -67,6 +68,9 @@ public:
     // Puts the shell's window over everything else. Before it is shown for the first time.
     bool attach(QQuickWindow *window);
     qreal windowScale() const;
+
+    // The windows that are open already. After a restart, phoc lists them before the shell can listen.
+    Q_INVOKABLE QObjectList windows() const;
 
     // Which parts of the shell's window take touches, in the window's coordinates; everything else reaches the
     // application below.

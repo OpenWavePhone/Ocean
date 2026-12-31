@@ -398,6 +398,9 @@ void AppController::removeSnapshot(const QString &id)
 qint64 AppController::processId(const QString &id) const { return m_processIds.value(id); }
 QString AppController::appIdForWindow(const QString &name, const QStringList &shown) const
 {
+    // Waydroid shows all of Android in one window.
+    if (name == QLatin1String("Waydroid"))
+        return androidWindowOwner();
     // Only an application that appd has started can have a window.
     if (m_processIds.contains(name))
         return name;

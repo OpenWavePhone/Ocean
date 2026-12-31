@@ -82,7 +82,7 @@ An application that asks for fullscreen gets the whole screen, and the status ba
 
 ## On top of phoc
 
-[phoc](https://gitlab.gnome.org/World/Phosh/phoc) is the compositor of Phosh. With `OPENWAVE_DISPLAY_BACKEND=phoc` it opens the display, reads the touchscreen and draws the applications. OceanShell is then an ordinary program that lies over them: home screen, status bar, quick menu, lock screen, questions and keyboard. **This is an experiment.** phoc is not part of the image, and it was only tried in a virtual ARM64 phone, with Debian's phoc 0.59.
+[phoc](https://gitlab.gnome.org/World/Phosh/phoc) is the compositor of Phosh. With `OPENWAVE_DISPLAY_BACKEND=phoc` it opens the display, reads the touchscreen and draws the applications. OceanShell is then an ordinary program that lies over them: home screen, status bar, quick menu, lock screen, questions and keyboard. **This is an experiment.** phoc is not part of the image, and it was only tried in a virtual ARM64 phone, with phoc 0.59: Debian's, and one built with OpenWave's Clang.
 
 ```
 applications --- wayland-0 (opened by OceanShell, restricted) ---+
@@ -108,16 +108,27 @@ What it needs:
 - phoc started with `--socket wayland-phoc --no-xwayland`, `WLR_BACKENDS=drm,libinput`, and `scale` in its configuration set to twice the shell's scale (`1.4` for 544x960).
 - For `openwave-ocean.service`: `OPENWAVE_DISPLAY_BACKEND=phoc`, `WAYLAND_DISPLAY=wayland-phoc` and `After=` phoc's service.
 - For `com.openwave.keyboard.service`: `WAYLAND_DISPLAY=wayland-ocean`.
+- For `waydroid.service`, if Android is used: `OPENWAVE_DISPLAY_SCALE` with the same `scale` as in phoc's configuration.
 - `patches/qt/qtbase-text-input-v3-field.patch`. Without it, the keyboard opens in applications that have no text field.
 
 What is different from the shell on its own:
 
-- The screen doesn't rotate, and Android's windows and floating panels don't work.
+- The screen doesn't rotate, and floating panels don't work.
 - The cards of recent applications show only the name and the icon, not what the application puts on its card.
 - An application is recognised by the name its window gives itself, because phoc doesn't tell which process a window belongs to.
 - While the keyboard is open, applications get a smaller window instead of being pushed up. Those that fit their page to the window's height, such as Settings, look smaller then.
 - The keyboard gives no automatic capitals or suggestions.
 - F6 to F8 don't work as side buttons. The real buttons do.
+
+### Android
+
+Android is one ordinary window without a border, named `Waydroid`, and phoc treats it like any other. Ocean only asks appd which Android application is in it, for the cards and the status bar.
+
+`userspace/waydroid/configure_windows.py` reads the resolution of the connected screen before Waydroid starts, and writes the size of the window into Waydroid's configuration (`persist.waydroid.width` and `persist.waydroid.height`): the screen without the status bar, divided by the scale. It does this only with `OPENWAVE_DISPLAY_SCALE`. Without phoc the size stays empty, so that the window follows the shell when the screen turns.
+
+The on-screen keyboard lies over Android's window instead of making it smaller. Android gets the text and the keyboard's height through appd, as without phoc.
+
+This was tried with a stand-in for Waydroid's window, not with Waydroid itself.
 
 ## Tests
 
