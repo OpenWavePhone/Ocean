@@ -13,6 +13,8 @@ public:
     explicit PhoneKeys(QObject *parent = nullptr);
 
     void setHardwarePowerKeyEnabled(bool enabled);
+    // For keys that don't arrive as events of a window. False if it is none of the phone's buttons.
+    bool handle(int key, bool pressed);
     static bool hasAcpiPowerButton(const QString &inputClassPath = QStringLiteral("/sys/class/input"));
 
 signals:

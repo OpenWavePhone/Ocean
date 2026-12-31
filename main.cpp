@@ -18,9 +18,12 @@
 #include "CallController.h"
 #include "../OceanPhone/HalfRadio.h"
 #include "DisplayBackend.h"
+#include "PhocLink.h"
+#include "WindowPicture.h"
 #include "DropletInput.h"
 #include "DropletBridge.h"
 #include <QtPlugin>
+#include <memory>
 #include "LockController.h"
 #include "PowerController.h"
 #include "PhoneKeys.h"
@@ -177,6 +180,19 @@ int main(int argc, char *argv[])
     PhoneKeys phoneKeys;
     phoneKeys.setHardwarePowerKeyEnabled(!PhoneKeys::hasAcpiPowerButton());
     app.installEventFilter(&phoneKeys);
+    const QString applicationSocket = DisplayBackend::socketName(QProcessEnvironment::systemEnvironment());
+    std::unique_ptr<PhocLink> phoc;
+    if (DisplayBackend::onPhoc()) {
+        phoc = std::make_unique<PhocLink>();
+        QString problem = phoc->start();
+        if (problem.isEmpty())
+            problem = phoc->openApplicationSocket(applicationSocket);
+        if (!problem.isEmpty()) {
+            qCritical().noquote() << "Ocean on phoc:" << problem;
+            return 1;
+        }
+        QObject::connect(phoc.get(), &PhocLink::phoneKey, &phoneKeys, &PhoneKeys::handle);
+    }
     Screenshots screenshots;
     OrientationSensor orientationSensor;
     PlaybackVolume playbackVolume;
@@ -190,6 +206,7 @@ int main(int argc, char *argv[])
     qmlRegisterType<LayerShellServerQuickExtension>("OpenWave.Shell", 1, 0, "LayerShellServer");
     qmlRegisterUncreatableType<LayerSurface>("OpenWave.Shell", 1, 0, "LayerSurface", QStringLiteral("created by the layer shell"));
     qmlRegisterType<QWaylandViewporterQuickExtension>("OpenWave.Shell", 1, 0, "Viewporter");
+    qmlRegisterType<WindowPicture>("OpenWave.Shell", 1, 0, "WindowPicture");
     engine.rootContext()->setContextProperty(QStringLiteral("Wallpaper"), &wallpaper);
     engine.rootContext()->setContextProperty(QStringLiteral("AppearanceApplier"), &appearanceApplier);
     engine.rootContext()->setContextProperty(QStringLiteral("qaGraphicsDiagnostics"), qaGraphicsDiagnostics);
@@ -199,7 +216,9 @@ int main(int argc, char *argv[])
                                               qaWallpaperOverride);
     engine.setInitialProperties({
         {QStringLiteral("appController"), QVariant::fromValue(&controller)},
-        {QStringLiteral("waylandSocket"), DisplayBackend::socketName(QProcessEnvironment::systemEnvironment())},
+        // With phoc, Ocean's own Wayland socket is only for its on-screen keyboard.
+        {QStringLiteral("waylandSocket"), phoc ? QStringLiteral("wayland-ocean") : applicationSocket},
+        {QStringLiteral("phoc"), QVariant::fromValue(phoc.get())},
         {QStringLiteral("dropletInput"), QVariant::fromValue(DropletInput::instance())},
         {QStringLiteral("dropletBridge"), QVariant::fromValue(&dropletBridge)},
         {QStringLiteral("lockController"), QVariant::fromValue(&lockController)},
@@ -246,6 +265,19 @@ int main(int argc, char *argv[])
                     controller.setGraphicsReady(false);
                 });
         });
+    if (phoc) {
+        QObject::connect(&engine, &QQmlApplicationEngine::objectCreated, &app, [&phoc](QObject *object, const QUrl &) {
+            auto *window = qobject_cast<QQuickWindow *>(object);
+            if (!window)
+                return;
+            if (!phoc->attach(window)) {
+                qCritical() << "Ocean on phoc: the shell's window could not be placed over the others";
+                QCoreApplication::exit(1);
+                return;
+            }
+            window->show();
+        });
+    }
     if (qaGraphicsDiagnostics) {
         QObject::connect(&engine, &QQmlApplicationEngine::objectCreated, &app,
             [&controller](QObject *object, const QUrl &url) {

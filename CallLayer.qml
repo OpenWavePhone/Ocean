@@ -28,6 +28,7 @@ FocusScope {
     property real slide: 0
 
     readonly property bool present: phase !== ""
+    readonly property Item miniItem: mini
     readonly property bool covering: present && !minimised && !leaving
     readonly property bool dialling: phase === "incoming" || phase === "calling"
     readonly property real unit: Math.min(width / 390, height / 694)

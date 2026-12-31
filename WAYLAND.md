@@ -14,6 +14,7 @@ OceanShell (QtWaylandCompositor, its own process)
    +-- drm       eglfs_kms: DRM/KMS, GBM and Mesa; also QEMU's virtio-gpu
    +-- android   hwcomposer plugin: libhybris and Android's composer service, HIDL 2.x or AIDL Composer3
    +-- nested    a window in another Wayland session
+   +-- phoc      the shell of phoc, which draws the applications instead
    +-- headless  no output, software rendering
 
 halfd           separate process: lists displays, does not present frames
@@ -56,9 +57,10 @@ See `build/README.md` for the sysroot modes: the applications, the daemons and t
 | `drm` | `eglfs` with `eglfs_kms` |
 | `android` | Android's hardware composer; needs `LD_LIBRARY_PATH=/usr/lib64/hybris` from the service |
 | `nested` | a window in the session named by `WAYLAND_DISPLAY`; software rendering without a render node |
+| `phoc` | the shell of a running [phoc](#on-top-of-phoc), whose socket `WAYLAND_DISPLAY` names |
 | `headless` | no output, software rendering |
 
-`auto` never picks `headless`, because the session would look healthy on a dark screen. Without any display the shell exits and logs the reason.
+`auto` never picks `headless`, because the session would look healthy on a dark screen. It doesn't pick `phoc` either. Without any display the shell exits and logs the reason.
 
 ### `OPENWAVE_WAYLAND_SOCKET` (shell and appd)
 
@@ -77,6 +79,45 @@ Sandboxed applications always find the socket at `/run/openwave/wayland-0`, what
 ## Fullscreen
 
 An application that asks for fullscreen gets the whole screen, and the status bar is hidden while it is in front. The Quick Menu's handle at the top centre stays on top and keeps its touches, so the user can always leave. Waydroid windows stay maximized, because Android draws its own status bar area.
+
+## On top of phoc
+
+[phoc](https://gitlab.gnome.org/World/Phosh/phoc) is the compositor of Phosh. With `OPENWAVE_DISPLAY_BACKEND=phoc` it opens the display, reads the touchscreen and draws the applications. OceanShell is then an ordinary program that lies over them: home screen, status bar, quick menu, lock screen, questions and keyboard. **This is an experiment.** phoc is not part of the image, and it was only tried in a virtual ARM64 phone, with Debian's phoc 0.59.
+
+```
+applications --- wayland-0 (opened by OceanShell, restricted) ---+
+OceanShell ----- wayland-phoc -----------------------------------+--- phoc --- DRM/KMS
+openwave-keyboard --- wayland-ocean --- OceanShell
+```
+
+`phoc/PhocLink` is the client side. It is a library of its own, because the headers of a protocol's client and server sides don't go together.
+
+| Task | Protocol |
+| --- | --- |
+| Lie over everything, and leave room for the status bar and the keyboard | `zwlr_layer_shell_v1` |
+| Know, activate and close windows | `zwlr_foreign_toplevel_manager_v1` |
+| A still picture of a window, for the transitions and behind the blurred menus; the side buttons | `phosh_private` |
+| Write into text fields | `zwp_input_method_v2`, and `zwp_virtual_keyboard_v1` for Backspace, Enter and Back |
+| Screenshots | `zwlr_screencopy_manager_v1` |
+| The applications' socket | `wp_security_context_manager_v1` |
+
+Where an application is in front, the shell's window is transparent and takes no touches, except at its handles. Applications connect to `wayland-0` as always, so appd needs no change. phoc knows that socket as restricted and hides from it everything only a shell should do: pictures of the screen, made-up key presses, the list of windows and layers.
+
+What it needs:
+
+- phoc started with `--socket wayland-phoc --no-xwayland`, `WLR_BACKENDS=drm,libinput`, and `scale` in its configuration set to twice the shell's scale (`1.4` for 544x960).
+- For `openwave-ocean.service`: `OPENWAVE_DISPLAY_BACKEND=phoc`, `WAYLAND_DISPLAY=wayland-phoc` and `After=` phoc's service.
+- For `com.openwave.keyboard.service`: `WAYLAND_DISPLAY=wayland-ocean`.
+- `patches/qt/qtbase-text-input-v3-field.patch`. Without it, the keyboard opens in applications that have no text field.
+
+What is different from the shell on its own:
+
+- The screen doesn't rotate, and Android's windows and floating panels don't work.
+- The cards of recent applications show only the name and the icon, not what the application puts on its card.
+- An application is recognised by the name its window gives itself, because phoc doesn't tell which process a window belongs to.
+- While the keyboard is open, applications get a smaller window instead of being pushed up. Those that fit their page to the window's height, such as Settings, look smaller then.
+- The keyboard gives no automatic capitals or suggestions.
+- F6 to F8 don't work as side buttons. The real buttons do.
 
 ## Tests
 

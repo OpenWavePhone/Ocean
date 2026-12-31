@@ -4,6 +4,11 @@
 #include <QDir>
 #include <QFile>
 #include <QFileInfo>
+#include <QThread>
+#include <cstring>
+#include <sys/socket.h>
+#include <sys/un.h>
+#include <unistd.h>
 
 namespace {
 
@@ -63,15 +68,18 @@ QString touchscreen(const QString &root)
     return {};
 }
 
+QString displayPath(const QProcessEnvironment &environment)
+{
+    const QString display = environment.value(QStringLiteral("WAYLAND_DISPLAY"));
+    return display.isEmpty() || display.startsWith(u'/')
+        ? display : environment.value(QStringLiteral("XDG_RUNTIME_DIR")) + u'/' + display;
+}
+
 // The display of a Wayland session this compositor would be a window in, or an empty string.
 QString parentDisplay(const QProcessEnvironment &environment)
 {
-    const QString display = environment.value(QStringLiteral("WAYLAND_DISPLAY"));
-    if (display.isEmpty())
-        return {};
-    const QString path = display.startsWith(u'/')
-        ? display : environment.value(QStringLiteral("XDG_RUNTIME_DIR")) + u'/' + display;
-    return QFileInfo::exists(path) ? display : QString();
+    const QString path = displayPath(environment);
+    return !path.isEmpty() && QFileInfo::exists(path) ? environment.value(QStringLiteral("WAYLAND_DISPLAY")) : QString();
 }
 
 }
@@ -154,7 +162,20 @@ Plan plan(const QProcessEnvironment &environment, const QString &root)
         }
         return result;
     }
-    if (requested == QLatin1String("nested")) {
+    if (requested == QLatin1String("phoc")) {
+        if (parent.isEmpty()) {
+            result.error = QStringLiteral("the phoc backend needs phoc's socket in WAYLAND_DISPLAY");
+            return result;
+        }
+        // Applications must not get phoc's own socket, which is for the shell.
+        if (QFileInfo(parent).fileName() == socketName(environment)) {
+            result.error = QStringLiteral("phoc's own socket and the one for applications need different names");
+            return result;
+        }
+        set("QT_QPA_PLATFORM", QStringLiteral("wayland"));
+        // The service's list is for the compositor. A client understands only one name.
+        set("QT_WAYLAND_CLIENT_BUFFER_INTEGRATION", QStringLiteral("wayland-egl"));
+    } else if (requested == QLatin1String("nested")) {
         if (parent.isEmpty()) {
             result.error = QStringLiteral("the nested backend needs a running Wayland session in WAYLAND_DISPLAY");
             return result;
@@ -170,7 +191,7 @@ Plan plan(const QProcessEnvironment &environment, const QString &root)
     } else if (requested == QLatin1String("headless")) {
         set("QT_QPA_PLATFORM", QStringLiteral("offscreen"));
     } else {
-        result.error = QStringLiteral("unknown OPENWAVE_DISPLAY_BACKEND '%1' (auto, drm, android, nested, headless)")
+        result.error = QStringLiteral("unknown OPENWAVE_DISPLAY_BACKEND '%1' (auto, drm, android, nested, phoc, headless)")
                            .arg(requested);
         return result;
     }
@@ -179,9 +200,36 @@ Plan plan(const QProcessEnvironment &environment, const QString &root)
     return result;
 }
 
+static bool phocDraws = false;
+
+static bool answers(const QString &socketPath)
+{
+    const QByteArray path = QFile::encodeName(socketPath);
+    sockaddr_un address{};
+    if (path.isEmpty() || size_t(path.size()) >= sizeof(address.sun_path))
+        return false;
+    address.sun_family = AF_UNIX;
+    memcpy(address.sun_path, path.constData(), size_t(path.size()));
+    const int file = ::socket(AF_UNIX, SOCK_STREAM | SOCK_CLOEXEC, 0);
+    const bool connected = file >= 0 && ::connect(file, reinterpret_cast<sockaddr *>(&address), sizeof(address)) == 0;
+    if (file >= 0)
+        ::close(file);
+    return connected;
+}
+
+bool onPhoc()
+{
+    return phocDraws;
+}
+
 bool apply()
 {
-    const Plan chosen = plan(QProcessEnvironment::systemEnvironment());
+    const QProcessEnvironment environment = QProcessEnvironment::systemEnvironment();
+    // phoc starts at the same time and says nothing when it is ready. After a crash its old socket is still there.
+    if (environment.value(QStringLiteral("OPENWAVE_DISPLAY_BACKEND")) == QLatin1String("phoc"))
+        for (int waited = 0; waited < 10000 && !answers(displayPath(environment)); waited += 20)
+            QThread::msleep(20);
+    const Plan chosen = plan(environment);
     if (!chosen.error.isEmpty()) {
         qCritical().noquote() << "Ocean display backend:" << chosen.error;
         return false;
@@ -191,6 +239,7 @@ bool apply()
     // The dynamic linker has read it. Programs started from here must get the ordinary libraries.
     if (chosen.name == QLatin1String("android"))
         qunsetenv("LD_LIBRARY_PATH");
+    phocDraws = chosen.name == QLatin1String("phoc");
     if (!chosen.name.isEmpty())
         qInfo().noquote() << "Ocean display backend:" << chosen.name;
     return true;

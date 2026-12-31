@@ -1,5 +1,6 @@
 #pragma once
 #include <QColor>
+#include <QImage>
 #include <QPointer>
 #include <QQuickItem>
 #include <QTimer>
@@ -19,6 +20,8 @@ public:
     void setEnabled(bool enabled);
     QColor color() const { return m_color; }
     bool darkForeground() const;
+    // For a source that can't be looked at itself.
+    Q_INVOKABLE void useImage(const QImage &image);
 signals:
     void changed();
     void colorChanged();

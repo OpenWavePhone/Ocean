@@ -28,4 +28,7 @@ Plan plan(const QProcessEnvironment &environment, const QString &root = {});
 // cannot start.
 bool apply();
 
+// Whether phoc draws the applications' windows and this process is only its shell. After apply().
+bool onPhoc();
+
 }

@@ -396,6 +396,25 @@ void AppController::removeSnapshot(const QString &id)
     if (!path.isEmpty()) QFile::remove(path);
 }
 qint64 AppController::processId(const QString &id) const { return m_processIds.value(id); }
+QString AppController::appIdForWindow(const QString &name, const QStringList &shown) const
+{
+    // Only an application that appd has started can have a window.
+    if (m_processIds.contains(name))
+        return name;
+    for (auto entry = m_entries.cbegin(); entry != m_entries.cend(); ++entry)
+        if (entry->desktopId == name + QStringLiteral(".desktop") && m_processIds.contains(entry.key()))
+            return entry.key();
+    // Many ordinary programs use some other name. If a single application is still without a window, it's that one.
+    QString waiting;
+    for (auto it = m_processIds.cbegin(); it != m_processIds.cend(); ++it) {
+        if (shown.contains(it.key()) || isWindowless(it.key()))
+            continue;
+        if (!waiting.isEmpty())
+            return {};
+        waiting = it.key();
+    }
+    return waiting;
+}
 QString AppController::appIdForProcess(qint64 pid) const { return m_pidApps.value(pid); }
 QString AppController::androidAppIdForSurface(QObject *clientObject, const QString &toplevelAppId) const
 {

@@ -1,0 +1,84 @@
+<?xml version="1.0" encoding="UTF-8"?>
+<!-- The interface between phoc and its shell, as phoc 0.59 speaks it. Only one client can use it at a time. -->
+<protocol name="phosh_private">
+  <interface name="phosh_private" version="8">
+    <request name="rotate_display">
+      <arg name="surface" type="object" interface="wl_surface"/>
+      <arg name="degree" type="uint"/>
+    </request>
+    <request name="get_xdg_switcher" since="2">
+      <arg name="id" type="new_id" interface="phosh_private_xdg_switcher"/>
+    </request>
+    <request name="get_thumbnail" since="4">
+      <description summary="a picture of one window, scaled down to fit"/>
+      <arg name="id" type="new_id" interface="zwlr_screencopy_frame_v1"/>
+      <arg name="toplevel" type="object" interface="zwlr_foreign_toplevel_handle_v1"/>
+      <arg name="max_width" type="uint"/>
+      <arg name="max_height" type="uint"/>
+    </request>
+    <request name="get_keyboard_event" since="5">
+      <arg name="id" type="new_id" interface="phosh_private_keyboard_event"/>
+    </request>
+    <request name="get_startup_tracker" since="6">
+      <arg name="id" type="new_id" interface="phosh_private_startup_tracker"/>
+    </request>
+    <enum name="shell_state" since="6">
+      <entry name="unknown" value="0"/>
+      <entry name="up" value="1"/>
+    </enum>
+    <request name="set_shell_state" since="6">
+      <arg name="state" type="uint" enum="shell_state"/>
+    </request>
+  </interface>
+
+  <!-- Old and not used here; its requests are left out. -->
+  <interface name="phosh_private_xdg_switcher" version="7"/>
+
+  <interface name="phosh_private_keyboard_event" version="7">
+    <description summary="keys that go to the shell, whichever window has the keyboard"/>
+    <request name="grab_accelerator_request" since="5">
+      <arg name="accelerator" type="string"/>
+    </request>
+    <request name="ungrab_accelerator_request" since="5">
+      <arg name="action_id" type="uint"/>
+    </request>
+    <request name="destroy" type="destructor" since="5"/>
+    <event name="accelerator_activated_event" since="5">
+      <arg name="action_id" type="uint"/>
+      <arg name="timestamp" type="uint"/>
+    </event>
+    <event name="grab_failed_event" since="5">
+      <arg name="accelerator" type="string"/>
+      <arg name="error" type="uint"/>
+    </event>
+    <event name="grab_success_event" since="5">
+      <arg name="accelerator" type="string"/>
+      <arg name="action_id" type="uint"/>
+    </event>
+    <event name="ungrab_failed_event" since="5">
+      <arg name="action_id" type="uint"/>
+      <arg name="error" type="uint"/>
+    </event>
+    <event name="ungrab_success_event" since="5">
+      <arg name="action_id" type="uint"/>
+    </event>
+    <event name="accelerator_released_event" since="7">
+      <arg name="action_id" type="uint"/>
+      <arg name="timestamp" type="uint"/>
+    </event>
+  </interface>
+
+  <interface name="phosh_private_startup_tracker" version="7">
+    <request name="destroy" type="destructor"/>
+    <event name="startup_id">
+      <arg name="startup_id" type="string"/>
+      <arg name="protocol" type="uint"/>
+      <arg name="flags" type="uint"/>
+    </event>
+    <event name="launched">
+      <arg name="startup_id" type="string"/>
+      <arg name="protocol" type="uint"/>
+      <arg name="flags" type="uint"/>
+    </event>
+  </interface>
+</protocol>

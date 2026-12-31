@@ -36,6 +36,8 @@ qt6_generate_wayland_protocol_server_sources(appOceanLauncher
           "${CMAKE_CURRENT_SOURCE_DIR}/protocols/wlr-layer-shell-unstable-v1.xml"
           "${CMAKE_CURRENT_LIST_DIR}/../../userspace/sdk/libopenwave-cover/openwave-cover-v1.xml")
 
+add_subdirectory(phoc)
+
 set(PHOTO_CHOOSER_QML "${CMAKE_CURRENT_LIST_DIR}/PhotoChooser.qml")
 set_source_files_properties("${PHOTO_CHOOSER_QML}" PROPERTIES QT_RESOURCE_ALIAS "PhotoChooser.qml")
 
@@ -60,6 +62,7 @@ qt_add_qml_module(appOceanLauncher
         SignalIcon.qml
         Chevron.qml
         AppLoading.qml
+        PhocWindow.qml
         FrostedBackground.qml
         PortalBackdrop.qml
         PortalTitle.qml
@@ -166,7 +169,7 @@ set_target_properties(appOceanLauncher PROPERTIES
 
 target_link_libraries(appOceanLauncher
     PRIVATE Qt6::Quick Qt6::QuickControls2 Qt6::Svg Qt6::WaylandCompositor Qt6::Network Qt6::DBus Qt6::GuiPrivate OpenWave::Identity
-            openwave-quickmenuplugin openwave-quickmenu
+            openwave-quickmenuplugin openwave-quickmenu ocean-phoc
 )
 target_link_libraries(appOceanLauncher PRIVATE OpenWave::Controls OpenWave::Fonts OpenWave::Theme OpenWave::Applications OpenWave::Wallpaper OpenWave::Time OpenWave::Prompts OpenWave::SystemControls OpenWave::ApplicationData OpenWave::Half)
 if(CMAKE_CROSSCOMPILING)

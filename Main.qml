@@ -13,6 +13,18 @@ ApplicationWindow {
     readonly property real displayScale: typeof Wallpaper !== "undefined" && Wallpaper && Wallpaper.displayScale > 0
         ? Wallpaper.displayScale : 1
     readonly property real contentScale: Math.min(width / 768, height / 1366) * displayScale
+    // Set when phoc draws the applications' windows. This window then lies over them and is transparent where an
+    // application is in front.
+    property var phoc: null
+    readonly property bool outside: phoc !== null
+    // Screen has only whole numbers for this, but phoc's scale can be 1.4.
+    readonly property real windowScale: outside ? phoc.windowScale : Screen.devicePixelRatio
+    // The application that shows through at the moment.
+    readonly property var liveWindow: !outside ? null
+        : applicationVisible && foregroundSurface && foregroundSurface.live ? foregroundSurface
+        : exitingSurface && exitingSurface.live ? exitingSurface : null
+    // Whatever is below something blurred.
+    readonly property Item backdropItem: !applicationVisible ? wallpaperImage : outside ? appPicture : applicationLayer
     property int rotationAngle: 0
     readonly property bool landscape: rotationAngle !== 0
     property bool rotating: false
@@ -20,7 +32,8 @@ ApplicationWindow {
     property int targetAngle: 0
     property var orientationSensor: null
     property bool sensorPending: false
-    readonly property bool rotationBlocked: rotating || sessionLocked || transitionBusy || appLoading
+    // phoc would have to turn the whole screen instead.
+    readonly property bool rotationBlocked: outside || rotating || sessionLocked || transitionBusy || appLoading
         || promptModal || pendingTerminationAppId !== "" || recentTransition.active
     function rotate() {
         turnTo(landscape ? 0 : 90)
@@ -336,15 +349,84 @@ ApplicationWindow {
     Connections {
         target: root.dropletInput
         ignoreUnknownSignals: true
-        function onRemoteCommit(text) { root.appController.sendAndroidInput("commit", text) }
-        function onRemotePreedit(text) { root.appController.sendAndroidInput("preedit", text) }
-        function onRemoteDelete(before, after) { root.appController.sendAndroidInput("delete", before + "," + after) }
+        function onRemoteCommit(text) {
+            if (root.outside) root.phoc.commitText(text)
+            else root.appController.sendAndroidInput("commit", text)
+        }
+        function onRemotePreedit(text) {
+            if (root.outside) root.phoc.preeditText(text)
+            else root.appController.sendAndroidInput("preedit", text)
+        }
+        function onRemoteDelete(before, after) {
+            if (root.outside) root.phoc.deleteText(before, after)
+            else root.appController.sendAndroidInput("delete", before + "," + after)
+        }
         function onRemoteKey(key) {
+            if (root.outside) {
+                root.phoc.pressKey(key)
+                return
+            }
             const name = root.androidKeyName(key)
             if (name)
                 root.appController.sendAndroidInput("key", name)
         }
-        function onRemoteDismissed() { root.appController.sendAndroidInput("hide", "") }
+        function onRemoteDismissed() { if (!root.outside) root.appController.sendAndroidInput("hide", "") }
+    }
+
+    Connections {
+        target: root.phoc
+        function onWindowOpened(toplevel) { root.attachOutside(toplevel) }
+        function onTextFieldChanged(active, numeric, secret) {
+            if (root.dropletInput)
+                root.dropletInput.setRemoteField(active && root.liveWindow !== null && !root.promptModal, numeric, secret)
+        }
+    }
+
+    // Ocean has the whole screen, and not only its handles over an application.
+    readonly property bool covering: !liveWindow || sessionLocked || screenOff || promptModal || transitionBusy
+        || appLoading || recentTransition.active || quickMenu.progress > 0 || edgeNavigation.open
+        || edgeNavigation.progress > 0 || portalFileChooser.phase !== "hidden" || callLayer.covering || appMenu.visible
+    // The quick menu and the back menu leave the application its keys, and with them its on-screen keyboard.
+    readonly property bool wantsKeys: !liveWindow || sessionLocked || promptModal || appLoading
+        || portalFileChooser.phase !== "hidden" || callLayer.covering
+    readonly property var touchAreas: {
+        if (!outside || covering || contentScale <= 0)
+            return []
+        const area = (x, y, width, height) => oceanScreen.mapToItem(null, x, y, width, height)
+        const list = [area(oceanScreen.width - edgeNavigation.edgeWidth, 0, edgeNavigation.edgeWidth, oceanScreen.height)]
+        const handle = quickMenuHandleLayer.children.length > 0 ? quickMenuHandleLayer.children[0] : null
+        if (handle && handle.visible)
+            list.push(area(handle.x, handle.y, handle.width, handle.height))
+        if (dropletLayer.coverage > 0)
+            list.push(area(0, oceanScreen.height - dropletLayer.coverage, oceanScreen.width, dropletLayer.coverage))
+        if (callLayer.present && callLayer.minimised)
+            list.push(callLayer.miniItem.mapToItem(null, 0, 0, callLayer.miniItem.width, callLayer.miniItem.height))
+        return list
+    }
+    function reach() {
+        if (!outside) return
+        phoc.setTouchAreas(covering, touchAreas)
+        phoc.setKeyboardFocus(wantsKeys)
+    }
+    onCoveringChanged: if (outside) Qt.callLater(reach)
+    onWantsKeysChanged: if (outside) Qt.callLater(reach)
+    onTouchAreasChanged: if (outside) Qt.callLater(reach)
+
+    // Room for the status bar and the keyboard.
+    property int reservedTop: 0
+    readonly property int reservedBottom: outside && liveWindow && dropletInput && dropletInput.remote && dropletLayer.wanted
+        ? Math.round(dropletLayer.keyboardHeight * contentScale) : 0
+    onReservedTopChanged: if (outside) phoc.reserve(reservedTop, reservedBottom)
+    onReservedBottomChanged: if (outside) phoc.reserve(reservedTop, reservedBottom)
+
+    readonly property bool backdropWanted: outside && liveWindow !== null && (quickMenu.progress > 0
+        || edgeNavigation.progress > 0 || promptModal || portalFileChooser.phase !== "hidden" || callLayer.covering)
+    onBackdropWantedChanged: {
+        const item = liveWindow
+        if (!backdropWanted) return
+        appPictureStill.y = item.topInset
+        // It is only seen blurred.
+        item.takePicture(width / 2, image => { appPictureStill.image = image })
     }
 
     onForegroundSurfaceChanged: {
@@ -623,7 +705,8 @@ ApplicationWindow {
         if (screenOff || !screenshots)
             return
         volumePanel.hide()
-        screenshots.capture(root, rotationAngle)
+        if (outside) phoc.takeScreenshot(image => screenshots.save(image))
+        else screenshots.capture(root, rotationAngle)
         playSound("ui/screenshot")
     }
     function choosePowerAction(action) {
@@ -704,8 +787,9 @@ ApplicationWindow {
         source: "assets/fonts/Inter-Light.otf"
     }
 
-    visible: true
-    color: "black"
+    // phoc has to know this window's place before it is shown.
+    visible: !outside
+    color: outside ? "transparent" : "black"
 
     Timer {
         interval: 1000
@@ -768,11 +852,7 @@ ApplicationWindow {
             if (!root.sessionLocked)
                 Qt.callLater(root.presentPendingLaunch)
         }
-        function onPersistenceError(message) {
-            root.appNotice.message = message
-            root.appNotice.visible = true
-            root.noticeTimer.restart()
-        }
+        function onPersistenceError(message) { root.showNotice(message) }
     }
 
     function goHome() {
@@ -819,6 +899,10 @@ ApplicationWindow {
         if (sessionLocked || transitionBusy || appLoading || promptModal || portalFileChooser.phase !== "hidden") return
         if (applicationVisible && foregroundSurface && foregroundSurface.surface
             && foregroundSurface.surface.hasContent) {
+            if (outside) {
+                phoc.pressKey(Qt.Key_Back)
+                return
+            }
             foregroundSurface.takeFocus(compositor.defaultSeat)
             compositor.defaultSeat.sendKeyEvent(Qt.Key_Back, true)
             compositor.defaultSeat.sendKeyEvent(Qt.Key_Back, false)
@@ -952,6 +1036,10 @@ ApplicationWindow {
         item.y = 0
         item.visible = true
         applicationVisible = true
+        if (outside) {
+            reservedTop = Math.round(item.topInset * contentScale)
+            item.reveal()
+        }
         item.forceActiveFocus()
         if (qaGraphicsDiagnostics)
             console.info("OCEAN_QA surface-present appId=" + item.appId
@@ -1073,7 +1161,38 @@ ApplicationWindow {
         return value || ""
     }
 
+    function attachOutside(toplevel) {
+        console.info("Ocean sees a new window on phoc: " + toplevel.appId)
+        const item = phocWindowComponent.createObject(applicationLayer, { "toplevel": toplevel, "visible": false })
+        if (item) showOutside(item)
+    }
+
+    function showOutside(item) {
+        if (!item.firstPresentationPending || !registerApplication(item))
+            return
+        item.firstPresentationPending = false
+        console.info("Ocean presenting " + item.appId + " on phoc")
+        presentFirstFrame(item)
+    }
+
+    // An application may have several windows, but has one card. The last one that is left takes over.
+    function nextOutside(item) {
+        for (const other of applicationLayer.children)
+            if (other !== item && other.outside === true && other.appId === item.appId)
+                return other
+        return null
+    }
+
     function registerApplication(item) {
+        if (item.outside) {
+            const id = appController ? appController.appIdForWindow(item.toplevel.appId, Object.keys(appSurfaces)) : ""
+            if (!id) return false
+            if (item.appId !== id) {
+                item.identify(id)
+                appSurfaces[id] = item
+            }
+            return true
+        }
         if (!appController || !item.surface || !item.surface.client) return false
         let appId = appController.appIdForProcess(item.surface.client.processId)
         if (!appId && item.toplevel)
@@ -1242,7 +1361,8 @@ ApplicationWindow {
             return
         }
 
-        coverServer.refresh(item.surface)
+        if (!item.outside)
+            coverServer.refresh(item.surface)
 
         if (slideOut) {
             exitingSurface = item
@@ -1288,7 +1408,9 @@ ApplicationWindow {
                 revealRecentCard(appId)
             }
         }
-        if (!item.grabToImage(completeCapture, Qt.size(768, item.width > 0
+        if (item.outside)
+            item.freeze(completeCapture)
+        else if (!item.grabToImage(completeCapture, Qt.size(768, item.width > 0
                 ? Math.max(1, Math.round(768 * item.height / item.width)) : 1366)))
             completeCapture(null)
     }
@@ -1476,7 +1598,14 @@ ApplicationWindow {
             recentTransition.reset()
             transitionBusy = false
         }
-        if (item.appId) {
+        const successor = item.outside && item.appId ? nextOutside(item) : null
+        if (successor && appSurfaces[item.appId] === item) {
+            appSurfaces[item.appId] = successor
+            if (foregroundSurface === item) {
+                foregroundSurface = null
+                presentApplication(successor)
+            }
+        } else if (item.appId && !successor) {
             if (appSurfaces[item.appId] === item)
                 delete appSurfaces[item.appId]
             if (pendingTerminationAppId !== item.appId)
@@ -1598,10 +1727,11 @@ ApplicationWindow {
 
         clip: true
 
-        Rectangle { anchors.fill: parent; color: "black" }
+        Rectangle { anchors.fill: parent; color: "black"; visible: !root.liveWindow }
         CrossfadeWallpaper {
             id: wallpaperImage
             objectName: "homeWallpaperImage"
+            visible: !root.liveWindow
 
             anchors.fill: parent
             source: qaGraphicsDiagnostics && qaWallpaperImageOverride.length > 0
@@ -1666,7 +1796,7 @@ ApplicationWindow {
 
         Rectangle {
             id: topShade
-            visible: !root.applicationVisible
+            visible: !root.applicationVisible && !root.liveWindow
 
             anchors.top: parent.top
             anchors.left: parent.left
@@ -1705,7 +1835,7 @@ ApplicationWindow {
             objectName: "recentApps"
             readonly property real depth: Math.max(recentTransition.active ? recentTransition.expansion : 0,
                                                    root.exitingSurface ? 1 - root.exitProgress : 0)
-            visible: recentApps.count > 0 && !root.applicationVisible
+            visible: recentApps.count > 0 && !root.applicationVisible && !root.liveWindow
                      && !loadingView.active && !drawerSheet.open
             enabled: visible && !recentTransition.active
             scale: root.reduceMotion ? 1 : 1 - Motion.depthScale * depth
@@ -1890,15 +2020,23 @@ ApplicationWindow {
 
         PageEdgeColor {
             id: pageEdge
-            source: root.foregroundSurface
+            source: root.outside ? null : root.foregroundSurface
             enabled: root.visible && root.applicationVisible && !root.transitionBusy && !loadingView.active
                 && quickMenu.progress === 0 && root.foregroundSurface !== null
                 && root.foregroundSurface.topInset > 0
+        }
+        Timer {
+            interval: 1000
+            repeat: true
+            triggeredOnStart: true
+            running: root.outside && pageEdge.enabled && root.liveWindow !== null && !root.covering
+            onTriggered: root.liveWindow.takePicture(64, image => { if (image) pageEdge.useImage(image) })
         }
 
         Item {
             id: drawerFrame
             objectName: "drawerFrame"
+            visible: !root.liveWindow
             width: root.landscape ? oceanScreen.height : oceanScreen.width
             height: root.landscape ? oceanScreen.width : oceanScreen.height
             x: (oceanScreen.width - width) / 2
@@ -2226,6 +2364,9 @@ ApplicationWindow {
             objectName: "appLoadingView"
             anchors.fill: parent
             z: crossfade && !handingOff ? 46 : 40
+            // An application fades in over this. On phoc it is already there, so this has to fade out.
+            opacity: root.outside && handingOff ? 1 - handoffProgress : crossfade ? progress : 1
+            layer.enabled: active && (crossfade || (root.outside && handingOff))
             wallpaper: wallpaperImage
             renderScale: root.contentScale
             fontFamily: root.font.family
@@ -2415,6 +2556,36 @@ ApplicationWindow {
             }
         }
 
+        Component {
+            id: phocWindowComponent
+            PhocWindow {
+                id: phocWindow
+                phoc: root.phoc
+                appController: root.appController
+                statusBarHeight: statusBar.height
+                pixelScale: root.contentScale * root.windowScale
+                width: applicationLayer.width
+                height: applicationLayer.height
+                onIdentified: root.showOutside(phocWindow)
+                onClosed: root.detachApplication(phocWindow)
+                onMinimizeRequested: if (root.foregroundSurface === phocWindow) root.goHome()
+            }
+        }
+
+        // phoc's picture of the application in front can't be blurred. This still one can.
+        Item {
+            id: appPicture
+            width: applicationLayer.width
+            height: applicationLayer.height
+            visible: false
+            Rectangle { anchors.fill: parent; color: "black" }
+            WindowPicture {
+                id: appPictureStill
+                width: parent.width
+                height: parent.height - y
+            }
+        }
+
         Item {
             id: applicationLayer
             objectName: "applicationLayer"
@@ -2476,6 +2647,9 @@ ApplicationWindow {
                 x: modelData ? modelData.geometry.x : 0
                 y: modelData ? modelData.geometry.y : 0
                 z: modelData ? layerStack[modelData.layer] : 0
+                // Left to itself, Qt would divide its size by the window's scale, but not the place of a touch.
+                width: surface ? surface.destinationSize.width : 0
+                height: surface ? surface.destinationSize.height : 0
                 focusOnClick: modelData ? modelData.keyboardInteractivity !== 0 : false
                 inputEventsEnabled: true
             }
@@ -2517,7 +2691,7 @@ ApplicationWindow {
             objectName: "quickMenu"
             anchors.fill: parent
             z: 60
-            wallpaper: root.applicationVisible ? applicationLayer : wallpaperImage
+            wallpaper: root.backdropItem
             backend: root.quickMenuBackend
             renderScale: root.contentScale
             regularFont: root.font.family
@@ -2552,7 +2726,7 @@ ApplicationWindow {
             objectName: "edgeNavigation"
             anchors.fill: parent
             z: open || progress > 0 ? 136 : 95
-            backdrop: root.applicationVisible ? applicationLayer : wallpaperImage
+            backdrop: root.backdropItem
             renderScale: root.contentScale
             reduceMotion: root.reduceMotion
             safeTop: statusBar.height
@@ -2568,7 +2742,7 @@ ApplicationWindow {
         PortalBackdrop {
             anchors.fill: parent
             z: 65
-            source: root.applicationVisible ? applicationLayer : wallpaperImage
+            source: root.backdropItem
             visible: portalFileChooser.visible
         }
 
@@ -2584,7 +2758,7 @@ ApplicationWindow {
                 const art = root.portalBackend ? root.appArtwork[root.portalBackend.applicationId] : undefined
                 return art ? art[0] : ""
             }
-            backdrop: root.applicationVisible ? applicationLayer : wallpaperImage
+            backdrop: root.backdropItem
             renderBackdrop: false
             reduceMotion: root.reduceMotion
         }
@@ -2595,7 +2769,7 @@ ApplicationWindow {
             anchors.fill: parent
             z: 140
             backend: root.powerController
-            backdrop: root.applicationVisible ? applicationLayer : wallpaperImage
+            backdrop: root.backdropItem
             reduceMotion: root.reduceMotion
             canPresent: !root.sessionLocked && !systemPrompt.visible && !uninstallPrompt.visible
                 && !(root.promptBackend && root.promptBackend.request.id)
@@ -2609,7 +2783,7 @@ ApplicationWindow {
             anchors.fill: parent
             z: 141
             backend: root.uninstallController
-            backdrop: root.applicationVisible ? applicationLayer : wallpaperImage
+            backdrop: root.backdropItem
             reduceMotion: root.reduceMotion
             canPresent: !root.sessionLocked && !systemPrompt.visible && !powerPrompt.visible
                 && !(root.promptBackend && root.promptBackend.request.id)
@@ -2640,7 +2814,7 @@ ApplicationWindow {
             z: 130
             safeBottom: Math.max(0, y + height - (oceanScreen.height - dropletLayer.coverage))
             backend: root.promptBackend
-            backdrop: root.promptOwnerSurface || (root.applicationVisible ? applicationLayer : root.appLoading ? loadingView : wallpaperImage)
+            backdrop: root.promptOwnerSurface || (root.appLoading && !root.applicationVisible ? loadingView : root.backdropItem)
             reduceMotion: root.reduceMotion
             canPresent: !root.sessionLocked && (!root.displayedPromptRequest.applicationId
                 || root.displayedPromptRequest.ownerPid === 0
@@ -2740,7 +2914,7 @@ ApplicationWindow {
             controller: root.callController
             locked: root.sessionLocked
             screenOff: root.screenOff
-            backdrop: root.applicationVisible ? applicationLayer : wallpaperImage
+            backdrop: root.backdropItem
             safeTop: statusBar.height
             accent: Applets.Appearance.accent
             reduceMotion: root.reduceMotion

@@ -92,6 +92,16 @@ int main(int argc, char **argv)
     environment.insert("OPENWAVE_WAYLAND_SOCKET", "wayland-0");
     check(!DisplayBackend::plan(environment, board.path()).error.isEmpty(), "an explicit clash is refused");
 
+    environment.insert("OPENWAVE_DISPLAY_BACKEND", "phoc");
+    check(!DisplayBackend::plan(environment, board.path()).error.isEmpty(), "phoc's own socket is not for applications");
+    environment.insert("WAYLAND_DISPLAY", "wayland-phoc");
+    check(!DisplayBackend::plan(environment, board.path()).error.isEmpty(), "phoc has to be running");
+    put(runtime.path() + "/wayland-phoc", "");
+    plan = DisplayBackend::plan(environment, board.path());
+    check(plan.name == "phoc" && plan.error.isEmpty() && value(plan, "QT_QPA_PLATFORM") == "wayland"
+          && value(plan, "QT_WAYLAND_CLIENT_BUFFER_INTEGRATION") == "wayland-egl"
+          && value(plan, "OPENWAVE_WAYLAND_SOCKET").isEmpty(), "phoc draws, and applications keep their socket");
+
     environment.insert("OPENWAVE_WAYLAND_SOCKET", "wayland-5");
     environment.insert("OPENWAVE_DISPLAY_BACKEND", "headless");
     plan = DisplayBackend::plan(environment, board.path());

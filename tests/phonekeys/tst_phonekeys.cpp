@@ -127,6 +127,20 @@ private slots:
         QCOMPARE(shortSpy.count(), 1);
     }
 
+    // On phoc the buttons don't come in as events of the shell's window.
+    void buttonsFromElsewhere()
+    {
+        PhoneKeys keys;
+        QSignalSpy shortSpy(&keys, &PhoneKeys::powerShortPressed);
+        QVERIFY(keys.handle(Qt::Key_VolumeUp, true));
+        QVERIFY(keys.handle(Qt::Key_VolumeUp, false));
+        QVERIFY(!keys.handle(Qt::Key_A, true));
+        keys.setHardwarePowerKeyEnabled(true);
+        QVERIFY(keys.handle(Qt::Key_PowerOff, true));
+        QVERIFY(keys.handle(Qt::Key_PowerOff, false));
+        QCOMPARE(shortSpy.count(), 1);
+    }
+
     void acpiPowerButtonIsDetected()
     {
         QTemporaryDir root;

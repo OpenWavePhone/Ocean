@@ -15,7 +15,7 @@ public:
     ~Screenshots() override;
 
     Q_INVOKABLE void capture(QQuickWindow *window, int turn = 0);
-    void save(const QImage &image);
+    Q_INVOKABLE void save(const QImage &image);
 
 signals:
     void saved(const QString &path);

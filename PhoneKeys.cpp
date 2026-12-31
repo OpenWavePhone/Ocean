@@ -9,6 +9,11 @@ constexpr int HoldMilliseconds = 800;
 constexpr int ChordMilliseconds = 150;
 constexpr int RepeatDelayMilliseconds = 450;
 constexpr int RepeatMilliseconds = 120;
+
+int volumeDirection(int key)
+{
+    return key == Qt::Key_F7 || key == Qt::Key_VolumeUp ? 1 : key == Qt::Key_F6 || key == Qt::Key_VolumeDown ? -1 : 0;
+}
 }
 
 PhoneKeys::PhoneKeys(QObject *parent) : QObject(parent)
@@ -72,22 +77,26 @@ bool PhoneKeys::eventFilter(QObject *watched, QEvent *event)
 
     const auto *keyEvent = static_cast<QKeyEvent *>(event);
     const int key = keyEvent->key();
-    const bool power = isPowerKey(key);
-    const int direction = key == Qt::Key_F7 || key == Qt::Key_VolumeUp ? 1
-        : key == Qt::Key_F6 || key == Qt::Key_VolumeDown ? -1 : 0;
-    if (!power && direction == 0)
+    if (!isPowerKey(key) && volumeDirection(key) == 0)
         return false;
     if (keyEvent->modifiers() & (Qt::ControlModifier | Qt::AltModifier | Qt::MetaModifier | Qt::ShiftModifier))
         return false;
     if (keyEvent->isAutoRepeat())
         return true;
 
-    const bool pressed = event->type() == QEvent::KeyPress;
-    if (power) {
+    return handle(key, event->type() == QEvent::KeyPress);
+}
+
+bool PhoneKeys::handle(int key, bool pressed)
+{
+    const int direction = volumeDirection(key);
+    if (isPowerKey(key)) {
         if (pressed)
             powerPressed();
         else
             powerReleased();
+    } else if (direction == 0) {
+        return false;
     } else if (pressed) {
         volumeKeyPressed(direction);
     } else {

@@ -30,6 +30,9 @@ public:
     ApplicationsClient &applications() { return m_client; }
     QString sessionState() const { return m_sessionState; }
     Q_INVOKABLE QString appIdForProcess(qint64 pid) const;
+    // For a window whose process isn't known, only the name it gave itself. `shown` are the applications that have a
+    // window already.
+    Q_INVOKABLE QString appIdForWindow(const QString &name, const QStringList &shown) const;
     Q_INVOKABLE QString androidAppIdForSurface(QObject *client, const QString &toplevelAppId) const;
     Q_INVOKABLE bool isAndroidApp(const QString &appId) const;
     Q_INVOKABLE QStringList runningAndroidApps() const;

@@ -47,18 +47,21 @@ void PageEdgeColor::sample()
     connect(grab.data(), &QQuickItemGrabResult::ready, this, [this, grab, generation] {
         m_pending = false;
         if (!m_enabled || generation != m_generation) return;
-        const auto image = grab->image();
-        if (image.isNull()) return;
-        QList<int> red, green, blue;
-        for (int x = 0; x < image.width(); ++x) {
-            const QColor pixel = image.pixelColor(x, 0);
-            if (pixel.alpha() < 128) continue;
-            red.append(pixel.red()); green.append(pixel.green()); blue.append(pixel.blue());
-        }
-        if (red.isEmpty()) return;
-        for (auto *channel : {&red, &green, &blue}) std::sort(channel->begin(), channel->end());
-        const auto middle = red.size() / 2;
-        const QColor color(red[middle], green[middle], blue[middle]);
-        if (color != m_color) { m_color = color; emit colorChanged(); }
+        useImage(grab->image());
     }, Qt::SingleShotConnection);
+}
+void PageEdgeColor::useImage(const QImage &image)
+{
+    if (image.isNull()) return;
+    QList<int> red, green, blue;
+    for (int x = 0; x < image.width(); ++x) {
+        const QColor pixel = image.pixelColor(x, 0);
+        if (pixel.alpha() < 128) continue;
+        red.append(pixel.red()); green.append(pixel.green()); blue.append(pixel.blue());
+    }
+    if (red.isEmpty()) return;
+    for (auto *channel : {&red, &green, &blue}) std::sort(channel->begin(), channel->end());
+    const auto middle = red.size() / 2;
+    const QColor color(red[middle], green[middle], blue[middle]);
+    if (color != m_color) { m_color = color; emit colorChanged(); }
 }
