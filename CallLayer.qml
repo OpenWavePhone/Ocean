@@ -31,7 +31,8 @@ FocusScope {
     readonly property Item miniItem: mini
     readonly property bool covering: present && !minimised && !leaving
     readonly property bool dialling: phase === "incoming" || phase === "calling"
-    readonly property real unit: Math.min(width / 390, height / 694)
+    readonly property bool sideways: width > height
+    readonly property real unit: Math.min(Math.min(width, height) / 390, Math.max(width, height) / 694)
     readonly property string who: number.length > 0 ? number : qsTr("Unknown caller")
     readonly property string clock: pad2(Math.floor(seconds / 60)) + ":" + pad2(seconds % 60)
 
@@ -58,6 +59,7 @@ FocusScope {
             if (fresh) {
                 endTimer.stop()
                 slideOut.stop()
+                settle.stop()
                 minimised = false
                 leaving = false
                 pad = false
@@ -139,8 +141,11 @@ FocusScope {
     }
 
     function answer() {
-        if (controller)
-            controller.answer()
+        if (!controller)
+            return
+        if (sideways)
+            settle.restart()
+        controller.answer()
     }
 
     function hang() {
@@ -180,6 +185,12 @@ FocusScope {
         id: endTimer
         interval: 1300
         onTriggered: root.leave()
+    }
+
+    // Sideways, other buttons take the place of "answer". A double tap must not press them.
+    Timer {
+        id: settle
+        interval: 500
     }
 
     NumberAnimation {
@@ -268,16 +279,18 @@ FocusScope {
     }
 
     component Avatar: Rectangle {
-        width: 127
-        height: 127
-        radius: 15
+        id: portrait
+        property real size: 127
+        width: size
+        height: size
+        radius: 15 * size / 127
         color: "#8c706462"
         border.width: 1.5
         border.color: root.accent
 
         CallGlyph {
-            width: 127
-            height: 127
+            width: portrait.size
+            height: portrait.size
             viewWidth: 127
             viewHeight: 127
             line: -1
@@ -358,8 +371,8 @@ FocusScope {
 
     Item {
         id: stage
-        width: 390
-        height: 694
+        width: root.sideways ? 694 : 390
+        height: root.sideways ? 390 : 694
         x: (root.width - width * root.unit) / 2
         y: root.height - height * root.unit
         scale: root.unit
@@ -370,9 +383,10 @@ FocusScope {
             objectName: "callCard"
             visible: root.present && !root.minimised
             x: 14
-            y: 683 - height
-            width: 362
-            height: root.phase === "active" ? (root.pad ? 504 : 334) : 284
+            y: stage.height - 11 - height
+            width: stage.width - 28
+            height: root.sideways ? (root.pad ? 270 : 171)
+                : root.phase === "active" ? (root.pad ? 504 : 334) : 284
             transform: Translate { y: root.slide * card.height }
 
             Behavior on height { NumberAnimation { duration: root.reduceMotion ? 0 : 260; easing.type: Easing.InOutQuad } }
@@ -427,7 +441,7 @@ FocusScope {
             Item {
                 x: 3
                 y: 3
-                width: 356
+                width: card.width - 6
 
                 Repeater {
                     model: [0, 550]
@@ -435,8 +449,8 @@ FocusScope {
                     Rectangle {
                         id: ripple
                         required property int modelData
-                        x: 114.5
-                        y: 17
+                        x: avatar.x
+                        y: avatar.y
                         width: 127
                         height: 127
                         radius: 15
@@ -461,23 +475,33 @@ FocusScope {
                     }
                 }
 
-                Avatar { x: 114.5; y: 17 }
+                Avatar {
+                    id: avatar
+                    x: root.sideways ? 19 : 114.5
+                    y: root.sideways ? 19 : 17
+                    size: root.sideways && root.pad ? 72 : 127
+                }
 
                 Caption {
                     objectName: "callName"
-                    visible: !root.pad
-                    y: root.dialling ? 150 : 149
-                    width: 356
-                    height: 31
+                    visible: !root.pad || root.sideways
+                    x: root.sideways ? (root.pad ? 105 : 162) : 0
+                    y: root.sideways ? (root.pad ? 29 : 54) : root.dialling ? 150 : 149
+                    width: root.sideways ? (root.pad ? 208 : 202) : 356
+                    height: root.sideways && root.pad ? 27 : 31
+                    horizontalAlignment: root.sideways ? Text.AlignLeft : Text.AlignHCenter
                     text: root.who
-                    font.pixelSize: 26
+                    font.pixelSize: root.sideways && root.pad ? 22 : 26
+                    // A long number gets a little smaller rather than losing its last digits.
+                    fontSizeMode: root.sideways ? Text.HorizontalFit : Text.FixedSize
+                    minimumPixelSize: 16
                 }
 
                 MinimiseButton {
                     objectName: "callMinimise"
                     visible: root.phase === "calling" || root.phase === "active" && !root.pad
-                    x: 308
-                    y: 4
+                    x: root.sideways ? 611 : 308
+                    y: root.sideways ? 5 : 4
                 }
 
                 Item {
@@ -485,16 +509,19 @@ FocusScope {
 
                     Caption {
                         objectName: "callStatus"
-                        y: 185
-                        width: 356
+                        x: root.sideways ? 162 : 0
+                        y: root.sideways ? 88 : 185
+                        width: root.sideways ? 202 : 356
                         height: 22
+                        horizontalAlignment: root.sideways ? Text.AlignLeft : Text.AlignHCenter
                         text: qsTr("Calling…")
-                        font.pixelSize: 17
+                        font.pixelSize: root.sideways ? 18 : 17
                         font.weight: Font.Light
                     }
 
                     EndPill {
                         objectName: "callCancel"
+                        visible: !root.sideways
                         x: 93
                         y: 220
                         onClicked: root.hang()
@@ -504,16 +531,30 @@ FocusScope {
                 Item {
                     visible: root.phase === "incoming"
 
+                    Caption {
+                        objectName: "callIncomingStatus"
+                        visible: root.sideways
+                        x: 162
+                        y: 88
+                        width: 202
+                        height: 22
+                        horizontalAlignment: Text.AlignLeft
+                        text: qsTr("Incoming call")
+                        font.pixelSize: 18
+                        font.weight: Font.Light
+                    }
+
                     Press {
                         objectName: "callAnswer"
-                        x: 101
-                        y: 183
-                        width: 76
-                        height: 49
+                        x: root.sideways ? 384 : 101
+                        y: root.sideways ? 40 : 183
+                        width: root.sideways ? 104 : 76
+                        height: root.sideways ? 84 : 49
                         onClicked: root.answer()
 
                         CallGlyph {
-                            x: 24.5
+                            x: (parent.width - width) / 2
+                            y: root.sideways ? 13 : 0
                             width: 27
                             height: 27
                             line: 1.1
@@ -534,6 +575,7 @@ FocusScope {
 
                         Caption {
                             anchors.bottom: parent.bottom
+                            anchors.bottomMargin: root.sideways ? 13 : 0
                             width: parent.width
                             text: qsTr("answer")
                             font.pixelSize: 18
@@ -543,15 +585,15 @@ FocusScope {
 
                     Press {
                         objectName: "callDecline"
-                        x: 180
-                        y: 183
-                        width: 76
-                        height: 49
+                        x: root.sideways ? 500 : 180
+                        y: root.sideways ? 40 : 183
+                        width: root.sideways ? 104 : 76
+                        height: root.sideways ? 84 : 49
                         onClicked: root.hang()
 
                         CallGlyph {
-                            x: 21
-                            y: 7
+                            x: (parent.width - width) / 2
+                            y: root.sideways ? 20 : 7
                             width: 34
                             height: 14
                             viewWidth: 34
@@ -562,29 +604,34 @@ FocusScope {
 
                         Caption {
                             anchors.bottom: parent.bottom
+                            anchors.bottomMargin: root.sideways ? 13 : 0
                             width: parent.width
                             text: qsTr("decline")
-                            font.pixelSize: 17
+                            font.pixelSize: root.sideways ? 18 : 17
                             font.weight: Font.ExtraLight
                         }
                     }
 
                     MinimiseButton {
                         objectName: "callIncomingMinimise"
-                        x: 118
-                        y: 233
-                        width: 120
+                        x: root.sideways ? 611 : 118
+                        y: root.sideways ? 5 : 233
+                        width: root.sideways ? 44 : 120
                     }
                 }
 
                 Item {
-                    visible: root.phase === "active" && !root.pad
+                    // Sideways, the buttons are there while the phone still rings, so that "end" doesn't move.
+                    visible: root.phase === "active" && !root.pad || root.sideways && root.phase === "calling"
 
                     Caption {
                         objectName: "callTimer"
-                        y: 181
-                        width: 356
+                        visible: root.phase === "active"
+                        x: root.sideways ? 162 : 0
+                        y: root.sideways ? 88 : 181
+                        width: root.sideways ? 202 : 356
                         height: 22
+                        horizontalAlignment: root.sideways ? Text.AlignLeft : Text.AlignHCenter
                         text: root.clock
                         font.pixelSize: 18
                         font.weight: Font.Light
@@ -595,9 +642,9 @@ FocusScope {
                         objectName: "callMute"
                         readonly property bool ready: !!root.controller && root.controller.audioReady === true
                         readonly property bool muted: ready && root.controller.muted === true
-                        x: 37
-                        y: 208
-                        width: 86
+                        x: root.sideways ? 380 : 37
+                        y: root.sideways ? 27 : 208
+                        width: root.sideways ? 76 : 86
                         height: 56
                         enabled: ready && root.phase === "active"
                         opacity: !ready ? 0.35 : pressed ? 0.6 : (root.phase === "active" ? 1 : 0.5)
@@ -628,10 +675,12 @@ FocusScope {
 
                     Press {
                         objectName: "callKeypad"
-                        x: 135
-                        y: 208
-                        width: 86
+                        x: root.sideways ? 456 : 135
+                        y: root.sideways ? 27 : 208
+                        width: root.sideways ? 76 : 86
                         height: 56
+                        enabled: root.phase === "active"
+                        opacity: pressed ? 0.6 : (root.phase === "active" ? 1 : 0.5)
                         onClicked: {
                             root.typed = ""
                             root.pad = true
@@ -675,9 +724,9 @@ FocusScope {
                         objectName: "callSpeaker"
                         readonly property bool ready: !!root.controller && root.controller.speakerReady === true
                         readonly property bool on: ready && root.controller.speaker === true
-                        x: 233
-                        y: 208
-                        width: 86
+                        x: root.sideways ? 532 : 233
+                        y: root.sideways ? 27 : 208
+                        width: root.sideways ? 76 : 86
                         height: 56
                         enabled: ready && root.phase === "active"
                         opacity: !ready ? 0.35 : pressed ? 0.6 : (root.phase === "active" ? 1 : 0.5)
@@ -708,8 +757,8 @@ FocusScope {
 
                     EndPill {
                         objectName: "callEnd"
-                        x: 93
-                        y: 272
+                        x: root.sideways ? 409 : 93
+                        y: root.sideways ? 91 : 272
                         onClicked: root.hang()
                     }
                 }
@@ -719,27 +768,39 @@ FocusScope {
 
                     Caption {
                         objectName: "callTyped"
-                        y: 148
-                        width: 356
-                        height: 32
-                        text: root.typed.length > 0 ? root.typed : root.who
+                        x: root.sideways ? 19 : 0
+                        y: root.sideways ? 125 : 148
+                        width: root.sideways ? 294 : 356
+                        height: root.sideways ? 38 : 32
+                        horizontalAlignment: root.sideways ? Text.AlignLeft : Text.AlignHCenter
+                        text: root.typed.length > 0 || root.sideways ? root.typed : root.who
                         elide: Text.ElideLeft
-                        font.pixelSize: 28
+                        font.pixelSize: root.sideways ? 30 : 28
                         font.weight: Font.Light
+
+                        Rectangle {
+                            visible: root.sideways
+                            anchors.bottom: parent.bottom
+                            width: parent.width
+                            height: 1
+                            color: "#66ffffff"
+                        }
                     }
 
                     Caption {
-                        y: 181
-                        width: 356
+                        x: root.sideways ? 105 : 0
+                        y: root.sideways ? 59 : 181
+                        width: root.sideways ? 208 : 356
                         height: 20
+                        horizontalAlignment: root.sideways ? Text.AlignLeft : Text.AlignHCenter
                         text: root.clock
-                        font.pixelSize: 16
+                        font.pixelSize: root.sideways ? 17 : 16
                         font.weight: Font.Light
                     }
 
                     Grid {
-                        x: 22
-                        y: 207
+                        x: root.sideways ? 329 : 22
+                        y: root.sideways ? 19 : 207
                         columns: 3
                         spacing: 6
 
@@ -772,14 +833,15 @@ FocusScope {
 
                     Press {
                         objectName: "callHidePad"
-                        x: 22
-                        y: 441
-                        width: 150
-                        height: 48
+                        x: root.sideways ? 19 : 22
+                        y: root.sideways ? 199 : 441
+                        width: root.sideways ? 120 : 150
+                        height: root.sideways ? 46 : 48
                         onClicked: root.pad = false
 
                         Caption {
                             anchors.fill: parent
+                            horizontalAlignment: root.sideways ? Text.AlignLeft : Text.AlignHCenter
                             text: qsTr("hide keypad")
                             font.pixelSize: 18
                             font.weight: Font.Light
@@ -788,10 +850,10 @@ FocusScope {
 
                     Press {
                         objectName: "callPadEnd"
-                        x: 184
-                        y: 441
-                        width: 150
-                        height: 48
+                        x: root.sideways ? 183 : 184
+                        y: root.sideways ? 199 : 441
+                        width: root.sideways ? 130 : 150
+                        height: root.sideways ? 46 : 48
                         onClicked: root.hang()
 
                         Rectangle {
@@ -802,30 +864,49 @@ FocusScope {
                             border.color: "white"
                         }
 
-                        Caption {
-                            anchors.fill: parent
-                            text: qsTr("end")
-                            font.pixelSize: 18
-                            font.weight: Font.Light
+                        Row {
+                            anchors.centerIn: parent
+                            spacing: 10
+
+                            CallGlyph {
+                                visible: root.sideways
+                                anchors.verticalCenter: parent.verticalCenter
+                                width: 30
+                                height: 13
+                                viewWidth: 34
+                                viewHeight: 14
+                                line: 1.5
+                                path: root.hangUpPath
+                            }
+
+                            Caption {
+                                anchors.verticalCenter: parent.verticalCenter
+                                text: qsTr("end")
+                                font.pixelSize: 18
+                                font.weight: Font.Light
+                            }
                         }
                     }
                 }
 
                 Column {
                     visible: root.phase === "ended"
-                    y: 182
-                    width: 356
+                    x: root.sideways ? 162 : 0
+                    y: root.sideways ? 88 : 182
+                    width: root.sideways ? 202 : 356
                     spacing: 4
 
                     Caption {
                         objectName: "callEnded"
                         width: parent.width
-                        text: qsTr("Call ended")
-                        font.pixelSize: 20
+                        horizontalAlignment: root.sideways ? Text.AlignLeft : Text.AlignHCenter
+                        text: root.sideways ? qsTr("Call ended") + " · " + root.clock : qsTr("Call ended")
+                        font.pixelSize: root.sideways ? 18 : 20
                         font.weight: Font.Light
                     }
 
                     Caption {
+                        visible: !root.sideways
                         width: parent.width
                         text: root.clock
                         font.pixelSize: 18
@@ -833,16 +914,23 @@ FocusScope {
                     }
                 }
             }
+
+            MouseArea {
+                objectName: "callSettle"
+                anchors.fill: parent
+                enabled: settle.running
+            }
         }
 
         Item {
             id: mini
             objectName: "callMini"
+            readonly property real textWidth: root.sideways ? (root.phase === "incoming" ? 141 : 201) : 205
             visible: root.present && root.minimised
-            x: 14
-            y: 536
+            x: root.sideways ? 166 : 14
+            y: stage.height - 11 - height
             width: 362
-            height: 147
+            height: root.sideways ? 84 : 147
 
             MouseArea {
                 anchors.fill: parent
@@ -863,34 +951,38 @@ FocusScope {
                 objectName: "callExpand"
                 x: 10
                 y: 10
-                width: 127
-                height: 127
+                width: root.sideways ? 64 : 127
+                height: width
                 onClicked: root.expand()
 
-                Avatar {}
+                Avatar { size: parent.width }
             }
 
             MouseArea {
-                x: 147
-                y: 10
-                width: 205
-                height: 60
+                x: root.sideways ? 74 : 147
+                y: root.sideways ? 0 : 10
+                width: root.sideways ? mini.textWidth + 18 : 205
+                height: root.sideways ? parent.height : 60
                 onClicked: root.expand()
             }
 
             Caption {
-                x: 147
-                y: 22
-                width: 205
+                x: root.sideways ? 86 : 147
+                y: root.sideways ? 18 : 22
+                width: mini.textWidth
+                horizontalAlignment: root.sideways ? Text.AlignLeft : Text.AlignHCenter
                 text: root.who
                 font.pixelSize: 19
+                fontSizeMode: root.sideways ? Text.HorizontalFit : Text.FixedSize
+                minimumPixelSize: 12
             }
 
             Caption {
                 objectName: "callMiniStatus"
-                x: 147
-                y: 49
-                width: 205
+                x: root.sideways ? 86 : 147
+                y: root.sideways ? 45 : 49
+                width: mini.textWidth
+                horizontalAlignment: root.sideways ? Text.AlignLeft : Text.AlignHCenter
                 text: root.phase === "incoming" ? qsTr("Incoming call")
                     : root.phase === "calling" ? qsTr("Calling…") : root.clock
                 font.pixelSize: 15
@@ -898,9 +990,9 @@ FocusScope {
             }
 
             Row {
-                x: 147 + (205 - width) / 2
-                y: 81
-                spacing: 18
+                x: root.sideways ? 347 - width : 147 + (205 - width) / 2
+                y: root.sideways ? 18 : 81
+                spacing: root.sideways ? 12 : 18
 
                 Press {
                     objectName: "callMiniAnswer"

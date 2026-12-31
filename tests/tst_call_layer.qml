@@ -242,6 +242,115 @@ Item {
             verify(!layer.visible)
         }
 
+        function turn() {
+            scene.width = 1366
+            scene.height = 768
+        }
+
+        function area(name) {
+            const item = findChild(layer, name)
+            verify(item !== null && item.visible, name)
+            return item.mapToItem(layer, 0, 0, item.width, item.height)
+        }
+
+        function checkApart(names, inside) {
+            const outer = area(inside)
+            for (let i = 0; i < names.length; ++i) {
+                const one = area(names[i])
+                verify(one.x >= outer.x && one.y >= outer.y && one.right <= outer.right && one.bottom <= outer.bottom, names[i])
+                for (let j = i + 1; j < names.length; ++j) {
+                    const other = area(names[j])
+                    verify(one.right <= other.x + 0.5 || other.right <= one.x + 0.5
+                           || one.bottom <= other.y + 0.5 || other.bottom <= one.y + 0.5, names[i] + " and " + names[j])
+                }
+            }
+        }
+
+        function test_text_keeps_its_size_sideways() {
+            const upright = layer.unit
+            turn()
+            fuzzyCompare(layer.unit, upright, 0.01)
+        }
+
+        function test_nothing_overlaps_sideways() {
+            turn()
+            incoming()
+            checkApart(["callName", "callIncomingStatus", "callAnswer", "callDecline", "callIncomingMinimise"], "callCard")
+            controller.ring("calling", "+1 555 765 4321")
+            checkApart(["callName", "callStatus", "callMute", "callKeypad", "callSpeaker", "callEnd", "callMinimise"], "callCard")
+            controller.ring("active")
+            checkApart(["callName", "callTimer", "callMute", "callKeypad", "callSpeaker", "callEnd", "callMinimise"], "callCard")
+            tap("callKeypad")
+            tryCompare(findChild(layer, "callCard"), "height", 270)
+            checkApart(["callName", "callTyped", "callHidePad", "callPadEnd", "callKey_1", "callKey_3", "callKey_5", "callKey_*", "callKey_#"], "callCard")
+            controller.ring("")
+            compare(layer.phase, "ended")
+            compare(findChild(layer, "callEnded").text, "Call ended · 00:00")
+        }
+
+        function test_end_stays_in_place_when_the_call_is_answered_sideways() {
+            turn()
+            controller.ring("calling", "123")
+            compare(findChild(layer, "callKeypad").enabled, false)
+            verify(!findChild(layer, "callCancel").visible)
+            const before = area("callEnd")
+            const end = findChild(layer, "callEnd")
+            mousePress(end)
+            controller.ring("active")
+            compare(area("callEnd"), before)
+            mouseRelease(end)
+            compare(controller.log, ["end"])
+        }
+
+        function test_double_tap_on_answer_does_not_hang_up_sideways() {
+            controller.audioReady = true
+            turn()
+            incoming()
+            waitForRendering(layer)
+            const answer = area("callAnswer")
+            for (const down of [0.2, 0.5, 0.8])
+                mouseClick(layer, answer.x + answer.width * 0.7, answer.y + answer.height * down)
+            compare(controller.log, ["answer"])
+            compare(layer.pad, false)
+            wait(600)
+            tap("callEnd")
+            compare(controller.log, ["answer", "end"])
+            controller.audioReady = false
+        }
+
+        function test_small_card_sideways() {
+            turn()
+            incoming()
+            tap("callIncomingMinimise")
+            checkApart(["callExpand", "callMiniStatus", "callMiniAnswer", "callMiniHang"], "callMini")
+            const small = area("callMini")
+            verify(small.height < scene.height / 4 && small.bottom <= scene.height)
+            tap("callMiniAnswer")
+            verify(layer.minimised)
+            tap("callExpand")
+            verify(layer.covering)
+            tryCompare(findChild(layer, "callSettle"), "enabled", false)
+            tap("callMinimise")
+            tap("callMiniHang")
+            verify(!layer.present)
+        }
+
+        function test_turning_during_a_call() {
+            controller.ring("active", "123")
+            tap("callKeypad")
+            tap("callKey_5")
+            turn()
+            tryCompare(findChild(layer, "callCard"), "height", 270)
+            tap("callKey_6")
+            compare(findChild(layer, "callTyped").text, "56")
+            scene.width = 768
+            scene.height = 1366
+            tryCompare(findChild(layer, "callCard"), "height", 504)
+            compare(findChild(layer, "callTyped").text, "56")
+            tap("callPadEnd")
+            compare(controller.log, ["tone 5", "tone 6", "end"])
+        }
+
         function test_card_fits_every_screen_shape() {
             incoming()
             const shapes = [[768, 1366], [408, 952], [1366, 768], [600, 800]]
@@ -251,7 +360,7 @@ Item {
                 for (const phase of ["incoming", "active"]) {
                     controller.ring(phase)
                     const card = findChild(layer, "callCard")
-                    tryCompare(card, "height", phase === "active" ? 334 : 284)
+                    tryCompare(card, "height", scene.width > scene.height ? 171 : phase === "active" ? 334 : 284)
                     const from = card.mapToItem(layer, 0, 0)
                     const to = card.mapToItem(layer, card.width, card.height)
                     verify(from.x >= 0 && from.y >= 0, shapes[index] + " " + from)
