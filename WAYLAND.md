@@ -82,7 +82,7 @@ An application that asks for fullscreen gets the whole screen, and the status ba
 
 ## On top of phoc
 
-[phoc](https://gitlab.gnome.org/World/Phosh/phoc) is the compositor of Phosh. With `OPENWAVE_DISPLAY_BACKEND=phoc` it opens the display, reads the touchscreen and draws the applications. OceanShell is then an ordinary program that lies over them: home screen, status bar, quick menu, lock screen, questions and keyboard. **This is an experiment.** phoc is not part of the image, and it was only tried in a virtual ARM64 phone, with phoc 0.59: Debian's, and one built with OpenWave's Clang.
+[phoc](https://gitlab.gnome.org/World/Phosh/phoc) is the compositor of Phosh. With `OPENWAVE_DISPLAY_BACKEND=phoc` it opens the display, reads the touchscreen and draws the applications. OceanShell is then an ordinary program that lies over them: home screen, status bar, quick menu, lock screen, questions and keyboard. **This is an experiment.** phoc is in the image only with `openwave_phoc = true`, and no service starts it yet. It was only tried in a virtual ARM64 phone, with phoc 0.59: Debian's, and the one that OpenWave builds.
 
 ```
 applications --- wayland-0 (opened by OceanShell, restricted) ---+
