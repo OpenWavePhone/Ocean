@@ -1,8 +1,9 @@
 # Ocean
 
 The Qt Quick launcher and shell of [OpenWave OS](https://github.com/OpenWavePhone/openwave-os):
-the home screen, app drawer, dock, recent apps, Quick Menu, lock screen and system dialogs, and the
-compositor that shows applications.
+the home screen, app drawer, dock, recent apps, Quick Menu, lock screen and system dialogs. The
+applications are drawn by [phoc](https://gitlab.gnome.org/World/Phosh/phoc), which is a part of Ocean,
+or by the shell itself where phoc can't run. See [WAYLAND.md](WAYLAND.md).
 
 The lock screen is described in [LOCKSCREEN.md](LOCKSCREEN.md).
 
