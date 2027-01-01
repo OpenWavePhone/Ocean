@@ -2,7 +2,7 @@ import QtQuick
 import OpenWave.Fonts 1.0
 import OpenWave.Theme 1.0
 import QtQuick.Controls
-import "Motion.js" as Motion
+import OpenWave.Controls 1.0
 
 Item {
     id: chooser
@@ -114,7 +114,7 @@ Item {
         if (requestedId) Qt.callLater(chooser.syncRequest)
     }
 
-    VerticalUnfoldTransition {
+    WRUnfold {
         id: unfoldTransition
         reduceMotion: chooser.reduceMotion
         openDuration: 250
@@ -138,18 +138,8 @@ Item {
     }
     ParallelAnimation {
         id: folderCrossfade
-        NumberAnimation {
-            target: navigationContent
-            property: "opacity"
-            from: 0; to: 1; duration: Motion.base
-            easing.type: Easing.InOutQuad
-        }
-        NumberAnimation {
-            target: previousContent
-            property: "opacity"
-            from: 1; to: 0; duration: Motion.base
-            easing.type: Easing.InOutQuad
-        }
+        WRFade { target: navigationContent; property: "opacity"; from: 0; to: 1 }
+        WRFade { target: previousContent; property: "opacity"; from: 1; to: 0 }
         onFinished: chooser.resetNavigation()
     }
 
@@ -586,7 +576,7 @@ Item {
             id: menu
             objectName: "portalActionsMenu"
             property real reveal: chooser.menuOpen ? 1 : 0
-            Behavior on reveal { NumberAnimation { duration: Motion.base; easing.type: Easing.OutCubic } }
+            Behavior on reveal { WRMove {} }
             visible: chooser.menuOpen || reveal > 0.001
             enabled: chooser.menuOpen && reveal > 0.95
             x: panel.width - width - 98; y: 70; width: 317

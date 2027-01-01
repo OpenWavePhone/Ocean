@@ -1,5 +1,5 @@
 import QtQuick
-import "Motion.js" as Motion
+import OpenWave.Theme 1.0
 
 Item {
     id: root
@@ -120,7 +120,7 @@ Item {
         property: "progress"
         from: 0
         to: 1
-        duration: root.reduceMotion ? Motion.reducedFade : (root.crossfade ? Motion.base : Motion.slow)
+        duration: root.reduceMotion ? WRMotion.reducedFade : (root.crossfade ? WRMotion.base : WRMotion.slow)
         easing.type: Easing.OutCubic
         onFinished: root.ready(root.appId)
     }
@@ -131,7 +131,7 @@ Item {
         property: "handoffProgress"
         from: 0
         to: 1
-        duration: root.reduceMotion ? Motion.reducedFade : Motion.base
+        duration: root.reduceMotion ? WRMotion.reducedFade : WRMotion.base
         easing.type: Easing.OutCubic
         onFinished: root.reset()
     }

@@ -4,7 +4,6 @@ import OpenWave.Fonts 1.0
 import OpenWave.Theme 1.0
 import QtQuick.Controls
 import QtQuick.Effects
-import "Motion.js" as Motion
 
 FocusScope {
     id: root
@@ -16,7 +15,8 @@ FocusScope {
     property color dimColor: "black"
     property real dimOpacity: 0.38
     property Item backdrop: null
-    property color panelTint: "#b37b7d7e"
+    // Dense enough to read the text on any page. Only a little of the blurred page behind comes through.
+    property color panelTint: "#e65a5c5d"
     property var shownRequest: ({})
     property string phase: "hidden"
     readonly property real unfold: transition.progress
@@ -25,9 +25,12 @@ FocusScope {
     property real safeBottom: 55 * uiScale
     readonly property bool inputPrompt: shownRequest.type === "text_input"
     readonly property bool secretInput: inputPrompt && !!shownRequest.secret
-    readonly property bool canRevealPassword: secretInput && !!shownRequest.allowPasswordReveal
+    readonly property bool canRevealPassword: (secretInput || textBoxesPrompt) && !!shownRequest.allowPasswordReveal
     property bool passwordVisible: false
-    readonly property bool formPrompt: shownRequest.type === "form"
+    readonly property bool textBoxesPrompt: shownRequest.type === "multi_text_input"
+    readonly property bool formPrompt: shownRequest.type === "form" || textBoxesPrompt
+    // Somebody tried to accept the text boxes: from then on, each one says what is missing.
+    property bool problemsShown: false
     readonly property bool selectionPrompt: shownRequest.type === "selection"
     property string selectedChoice: ""
     property string selectionSearchText: ""
@@ -39,6 +42,10 @@ FocusScope {
     readonly property bool messagePrompt: shownRequest.type === "message"
     readonly property bool progressPrompt: shownRequest.type === "progress"
     readonly property real progressValue: shownRequest.progress === undefined ? -1 : Number(shownRequest.progress)
+    // Held sideways with the keyboard open there is hardly any height left, so the margins shrink.
+    readonly property bool tight: height - safeTop - safeBottom < 360 * uiScale
+    readonly property real outerMargins: (tight ? 12 : 32) * uiScale
+    readonly property real padding: (tight ? 16 : 27) * uiScale
     readonly property bool compactInput: inputPrompt && !(shownRequest.message || "").length
     readonly property bool inputValid: selectionPrompt ? Object.prototype.hasOwnProperty.call(shownRequest.choices || {}, selectedChoice)
         : formPrompt ? formValid()
@@ -78,6 +85,7 @@ FocusScope {
         selectedChoice = request.type === "selection" ? request.initialText || "" : ""
         selectionSearchText = ""
         passwordVisible = false
+        problemsShown = false
         shownRequest = request
         formViewport.contentY = 0
         input.text = request.initialText || ""
@@ -86,6 +94,11 @@ FocusScope {
     }
     function respond(result) {
         if (!interactive) return
+        if (result === "accepted" && !inputValid && textBoxesPrompt) {
+            problemsShown = true
+            const wrong = formKeys.findIndex(key => !fieldValid(key))
+            if (wrong >= 0 && formRows.itemAt(wrong)) formRows.itemAt(wrong).control.forceActiveFocus()
+        }
         if (result === "accepted" && (!inputValid || !acceptReady)) return
         if (formPrompt) {
             const values = ({})
@@ -100,17 +113,46 @@ FocusScope {
         return !field.activeWhenField || formValues[field.activeWhenField] === field.activeWhenValue
     }
     function setField(key, value) { formValues = Object.assign({}, formValues, {[key]: value}) }
-    function formValid() {
-        for (const key of formKeys) {
-            if (!fieldActive(key)) continue
-            const field = shownRequest.fields[key]
-            const value = formValues[key] || ""
-            if (value.length < (field.minLength || 0) || value.length > (field.maxLength || 256)
-                    || /[\x00-\x1f\x7f]/.test(value)) return false
-            if (field.maxBytes && encodeURIComponent(value).replace(/%[A-F\d]{2}/gi, "x").length > field.maxBytes) return false
-            if (field.choices && !Object.prototype.hasOwnProperty.call(field.choices, value)) return false
+    function formValid() { return formKeys.every(key => !fieldActive(key) || fieldValid(key)) }
+    function fieldValid(key) {
+        const field = (shownRequest.fields || {})[key] || ({})
+        const value = formValues[key] || ""
+        if (field.matches && value !== (formValues[field.matches] || "")) return false
+        if (field.optional && !value.length) return true
+        return value.length >= (field.minLength || 0) && value.length <= (field.maxLength || 256)
+            && !/[\x00-\x1f\x7f]/.test(value)
+            && (!field.maxBytes || encodeURIComponent(value).replace(/%[A-F\d]{2}/gi, "x").length <= field.maxBytes)
+            && (!field.choices || Object.prototype.hasOwnProperty.call(field.choices, value))
+    }
+    function fieldProblem(key) {
+        if (fieldValid(key)) return ""
+        const field = shownRequest.fields[key]
+        const value = formValues[key] || ""
+        const other = field.matches ? shownRequest.fields[field.matches] : null
+        if (other && value !== (formValues[field.matches] || ""))
+            return field.secret ? qsTr("The two passwords are not the same.")
+                : qsTr("Not the same as “%1”.").arg(other.label || other.placeholder || field.matches)
+        if (!value.length) return qsTr("This is still empty.")
+        if (value.length < (field.minLength || 0)) return qsTr("Use at least %1 characters.").arg(field.minLength)
+        return qsTr("This is too long.")
+    }
+    // Enter goes to the next text box, and accepts after the last one.
+    function nextTextBox(index) {
+        if (textBoxesPrompt && index + 1 < formRows.count) formRows.itemAt(index + 1).control.forceActiveFocus()
+        else respond("accepted")
+    }
+    // The keyboard may leave room for only one of them: the one that is typed in stays in view.
+    function revealField(row) {
+        if (!row) return
+        const top = row.y, bottom = Math.min(formViewport.contentHeight, row.y + row.height)
+        if (top < formViewport.contentY || row.height > formViewport.height) formViewport.contentY = top
+        else if (bottom > formViewport.contentY + formViewport.height) formViewport.contentY = bottom - formViewport.height
+    }
+    function revealFocusedField() {
+        for (let i = 0; i < formRows.count; ++i) {
+            const row = formRows.itemAt(i)
+            if (row && row.visible && row.control.activeFocus) { revealField(row); return }
         }
-        return true
     }
     function focusForm(backwards) {
         const items = []
@@ -124,12 +166,7 @@ FocusScope {
         if (items.length) {
             const item = items[next]
             item.forceActiveFocus()
-            if (item !== cancelAction && item !== acceptAction) {
-                const top = item.mapToItem(formContent, 0, 0).y
-                if (top < formViewport.contentY) formViewport.contentY = top
-                else if (top + item.height > formViewport.contentY + formViewport.height)
-                    formViewport.contentY = top + item.height - formViewport.height
-            }
+            revealFocusedField()
         }
     }
     function closeChoices() {
@@ -149,7 +186,7 @@ FocusScope {
         running: root.phase === "open" && root.acceptRemainingMs > 0
         onTriggered: root.acceptRemainingMs = Math.max(0, root.acceptDelayMs - (Date.now() - root.acceptOpenedAt))
     }
-    VerticalUnfoldTransition {
+    WRUnfold {
         id: transition
         reduceMotion: root.reduceMotion
         onOpened: {
@@ -165,6 +202,7 @@ FocusScope {
         onClosed: {
             input.text = ""
             root.passwordVisible = false
+            root.problemsShown = false
             root.formValues = ({})
             root.selectedChoice = ""
             root.selectionSearchText = ""
@@ -222,8 +260,8 @@ FocusScope {
         id: panel
         objectName: "systemPromptPanel"
         width: Math.max(0, Math.min(622 * root.uiScale, root.width - 48 * root.uiScale))
-        height: Math.max(0, Math.min(content.implicitHeight + 54 * root.uiScale,
-            root.height - root.safeTop - root.safeBottom - 32 * root.uiScale))
+        height: Math.max(0, Math.min(content.implicitHeight + 2 * root.padding,
+            root.height - root.safeTop - root.safeBottom - root.outerMargins))
         x: (root.width - width) / 2
         y: root.safeTop + (root.height - root.safeTop - root.safeBottom - height) / 2
         opacity: transition.alpha
@@ -235,7 +273,7 @@ FocusScope {
             id: frost
             anchors.fill: parent
             visible: root.backdrop !== null
-            readonly property int blurRadius: Math.max(1, Math.round(32 * root.uiScale))
+            readonly property int blurRadius: 64 // like the quick menu
             layer.enabled: root.visible && visible
             layer.effect: MultiEffect {
                 maskEnabled: true
@@ -281,7 +319,7 @@ FocusScope {
         MouseArea { anchors.fill: parent; preventStealing: true }
         Column {
             id: content
-            x: 32 * root.uiScale; y: 27 * root.uiScale; width: panel.width - 64 * root.uiScale
+            x: 32 * root.uiScale; y: root.padding; width: panel.width - 64 * root.uiScale
             spacing: 8 * root.uiScale
             Text {
                 id: promptTitle
@@ -293,7 +331,8 @@ FocusScope {
                 font.family: Fonts.family; font.weight: Font.ExtraLight; font.pixelSize: Math.max(1, Math.round(36 * root.uiScale))
                 wrapMode: Text.Wrap
                 maximumLineCount: Math.max(1, Math.min(3, Math.floor((root.height - root.safeTop
-                    - root.safeBottom - (32 + 54 + (root.inputPrompt ? 66 : 0) + 78 + 24) * root.uiScale)
+                    - root.safeBottom - root.outerMargins - 2 * root.padding
+                    - ((root.inputPrompt ? 66 : 0) + 78 + 24) * root.uiScale)
                     / (48 * root.uiScale))))
                 elide: Text.ElideRight
             }
@@ -320,7 +359,7 @@ FocusScope {
                         radius: height / 2
                         color: "white"
                         width: root.progressValue >= 0 ? parent.width * Math.min(1, root.progressValue) : parent.width * 0.28
-                        Behavior on width { enabled: !root.reduceMotion && root.progressValue >= 0; NumberAnimation { duration: Motion.base } }
+                        Behavior on width { enabled: !root.reduceMotion && root.progressValue >= 0; WRMove {} }
                         SequentialAnimation on x {
                             running: root.progressPrompt && root.progressValue < 0 && !root.reduceMotion && root.visible
                             loops: Animation.Infinite
@@ -357,11 +396,12 @@ FocusScope {
             }
             Flickable {
                 id: messageViewport
-                visible: message.text.length > 0
+                visible: message.text.length > 0 && !root.formPrompt
                 width: parent.width
                 height: Math.min(message.implicitHeight,
                     Math.max(0, root.height - root.safeTop - root.safeBottom
-                        - promptTitle.implicitHeight - (32 + 54 + (root.inputPrompt ? 66 : 0) + (root.progressPrompt ? 70 : 0) + 78 + 24) * root.uiScale))
+                        - promptTitle.implicitHeight - footer.height - root.outerMargins - 2 * root.padding
+                        - ((root.inputPrompt ? 66 : 0) + (root.progressPrompt ? 70 : 0) + 24) * root.uiScale))
                 contentWidth: width; contentHeight: message.implicitHeight
                 boundsBehavior: Flickable.StopAtBounds
                 flickableDirection: Flickable.VerticalFlick
@@ -387,6 +427,7 @@ FocusScope {
                 placeholderText: root.shownRequest.placeholder || ""
                 accessibleLabel: root.shownRequest.title || qsTr("Text input")
                 echoMode: root.secretInput && !root.passwordVisible ? TextInput.Password : TextInput.Normal
+                passwordCharacter: "•" // Qt's own dot is not in the system's font
                 inputMethodHints: root.secretInput
                     ? Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhHiddenText | Qt.ImhNoAutoUppercase
                     : Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
@@ -461,26 +502,38 @@ FocusScope {
                 visible: root.formPrompt
                 width: parent.width
                 height: Math.min(formContent.implicitHeight, Math.max(0,
-                    root.height - root.safeTop - root.safeBottom - promptTitle.height
-                    - (messageViewport.visible ? messageViewport.height : 0)
-                    - footer.height - 110 * root.uiScale))
+                    root.height - root.safeTop - root.safeBottom - root.outerMargins - 2 * root.padding
+                    - promptTitle.height - footer.height - 2 * content.spacing))
                 contentWidth: width; contentHeight: formContent.implicitHeight
+                onHeightChanged: Qt.callLater(root.revealFocusedField)
+                onContentHeightChanged: Qt.callLater(root.revealFocusedField) // what is wrong appears below a field
                 clip: true; boundsBehavior: Flickable.StopAtBounds
                 flickableDirection: Flickable.VerticalFlick
                 Column {
                     id: formContent
                     width: parent.width; spacing: 8 * root.uiScale
+                    // The message scrolls with the fields, or it could take all of their room.
+                    Text {
+                        objectName: "systemPromptFormMessage"
+                        width: parent.width
+                        visible: text.length > 0
+                        text: root.formPrompt ? message.text : ""
+                        textFormat: Text.PlainText; wrapMode: Text.Wrap
+                        color: message.color; font: message.font
+                    }
                     Repeater {
                         id: formRows
                         model: root.formKeys
                         delegate: Item {
                             id: fieldRow
                             required property string modelData
+                            required property int index
                             readonly property var field: (root.shownRequest.fields || {})[modelData] || ({})
                             readonly property bool dropdown: !!field.choices
                             readonly property var control: dropdown ? choice : fieldInput
                             property alias choice: choice
                             width: parent.width; height: 66 * root.uiScale + fieldLabel.height
+                                + (fieldProblem.visible ? fieldProblem.implicitHeight : 0)
                             visible: root.fieldActive(modelData)
                             Text {
                                 id: fieldLabel
@@ -498,15 +551,17 @@ FocusScope {
                                 id: fieldInput
                                 objectName: fieldRow.dropdown ? "" : "systemPromptField_" + fieldRow.modelData
                                 anchors.left: parent.left; anchors.right: parent.right
-                                anchors.top: fieldLabel.bottom; anchors.bottom: parent.bottom
+                                anchors.top: fieldLabel.bottom; height: 66 * root.uiScale
                                 visible: !fieldRow.dropdown
                                 enabled: root.interactive && fieldRow.visible
                                 text: root.formValues[fieldRow.modelData] || ""
                                 onTextEdited: root.setField(fieldRow.modelData, text)
+                                onActiveFocusChanged: if (activeFocus) Qt.callLater(root.revealFocusedField)
                                 maximumLength: fieldRow.field.maxLength || 256
                                 placeholderText: fieldRow.field.placeholder || fieldRow.field.label || ""
                                 accessibleLabel: fieldRow.field.label || fieldRow.field.placeholder || fieldRow.modelData
-                                echoMode: fieldRow.field.secret ? TextInput.Password : TextInput.Normal
+                                echoMode: fieldRow.field.secret && !root.passwordVisible ? TextInput.Password : TextInput.Normal
+                                passwordCharacter: "•" // Qt's own dot is not in the system's font
                                 inputMethodHints: fieldRow.field.secret ? Qt.ImhSensitiveData | Qt.ImhNoPredictiveText | Qt.ImhHiddenText
                                     : Qt.ImhNoAutoUppercase | Qt.ImhNoPredictiveText
                                 color: "white"; placeholderTextColor: "#99ffffff"
@@ -514,12 +569,25 @@ FocusScope {
                                 fontFamily: Fonts.family; fontWeight: Font.ExtraLight
                                 fontPixelSize: Math.max(1, Math.round(26 * root.uiScale))
                                 background: Item {}
-                                onAccepted: root.respond("accepted")
+                                onAccepted: root.nextTextBox(fieldRow.index)
                             }
                             Rectangle {
                                 visible: !fieldRow.dropdown
-                                anchors.bottom: parent.bottom; width: parent.width
-                                height: 2 * root.uiScale; color: "#aaffffff"; antialiasing: true
+                                anchors.bottom: fieldInput.bottom; width: parent.width
+                                height: 2 * root.uiScale; color: fieldProblem.visible ? "#ffc4c4" : "#aaffffff"; antialiasing: true
+                            }
+                            Text {
+                                id: fieldProblem
+                                objectName: "systemPromptFieldProblem_" + fieldRow.modelData
+                                anchors.top: fieldInput.bottom
+                                width: parent.width
+                                topPadding: 4 * root.uiScale
+                                visible: root.textBoxesPrompt && root.problemsShown && text.length > 0
+                                text: root.textBoxesPrompt ? root.fieldProblem(fieldRow.modelData) : ""
+                                textFormat: Text.PlainText; wrapMode: Text.Wrap
+                                color: "#ffc4c4"
+                                font.family: Fonts.family; font.weight: Font.Light
+                                font.pixelSize: Math.max(1, Math.round(22 * root.uiScale))
                             }
                             PromptDropdown {
                                 id: choice
@@ -540,10 +608,13 @@ FocusScope {
             }
             Item {
                 id: footer
-                width: parent.width; height: (root.compactInput ? 54 : 78) * root.uiScale
+                width: parent.width
+                // The buttons don't shrink as far as the rest on small screens, so they may need more room.
+                height: Math.max((root.compactInput ? 54 : 78) * root.uiScale, actions.height + 12 * root.uiScale)
                 WRButton {
                     id: revealPasswordAction
                     objectName: "systemPromptShowPassword"
+                    focusPolicy: Qt.TabFocus // a tap leaves the keyboard open and the cursor where it is
                     anchors.left: parent.left; anchors.bottom: parent.bottom
                     visible: root.canRevealPassword
                     enabled: root.interactive
@@ -584,7 +655,8 @@ FocusScope {
                         width: Math.min(implicitWidth, root.messagePrompt || root.progressPrompt ? content.width : (content.width - actions.spacing - (root.canRevealPassword ? 164 * root.uiScale : 0)) / 2)
                         text: (root.shownRequest.acceptLabel || (root.messagePrompt ? qsTr("OK") : qsTr("Yes")))
                               + (root.acceptReady ? "" : " (" + Math.ceil(root.acceptRemainingMs / 1000) + ")")
-                        opacity: !root.inputValid ? 0.5 : root.acceptReady ? 1 : 0.6
+                        // With several text boxes, pressing it says what is missing.
+                        opacity: !root.inputValid && !root.textBoxesPrompt ? 0.5 : root.acceptReady ? 1 : 0.6
                         textColor: WaterRouge.textColor
                         surfaceColor: WaterRouge.surfaceColor
                         pressedSurfaceColor: WaterRouge.pressedColor

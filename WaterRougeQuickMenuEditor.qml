@@ -1,5 +1,6 @@
 import QtQuick
 import QtQuick.Controls
+import OpenWave.Controls 1.0
 
 // WaterRouge presentation for Quick Menu editing.
 // Deliberately does not own preferences, connectivity actions or lock authority.
@@ -32,10 +33,7 @@ Item {
     z: 100
 
     Behavior on reveal {
-        NumberAnimation {
-            duration: editor.reduceMotion ? 0 : 210
-            easing.type: Easing.OutCubic
-        }
+        WRMove { reduceMotion: editor.reduceMotion }
     }
 
     ListModel { id: controlsModel }
@@ -230,11 +228,7 @@ Item {
             interactive: contentHeight > height
 
             displaced: Transition {
-                NumberAnimation {
-                    properties: "x,y"
-                    duration: editor.reduceMotion ? 0 : 180
-                    easing.type: Easing.OutCubic
-                }
+                WRMove { properties: "x,y"; reduceMotion: editor.reduceMotion }
             }
 
             delegate: Item {
@@ -252,7 +246,7 @@ Item {
                     y: row.dragOffsetY
                     scale: reorderDrag.active && !editor.reduceMotion ? 1.015 : 1
                     Behavior on scale {
-                        NumberAnimation { duration: editor.reduceMotion ? 0 : 130 }
+                        WRMove { quick: true; reduceMotion: editor.reduceMotion }
                     }
 
                     Rectangle {
@@ -273,7 +267,7 @@ Item {
                         border.color: reorderDrag.active ? "#B55BDBE8" : "#324B6976"
                         border.width: 1
                         Behavior on color {
-                            ColorAnimation { duration: editor.reduceMotion ? 0 : 140 }
+                            WRColorFade { quick: true; reduceMotion: editor.reduceMotion }
                         }
 
                         Rectangle {

@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Controls
-import "Motion.js" as Motion
+import OpenWave.Controls 1.0
 
 Item {
     id: grid
@@ -57,11 +57,7 @@ Item {
             clip: false
             ScrollBar.vertical: ScrollBar { }
             displaced: Transition {
-                NumberAnimation {
-                    properties: "x,y"
-                    duration: grid.reduceMotion ? 0 : Motion.base
-                    easing.type: Easing.OutCubic
-                }
+                WRMove { properties: "x,y"; reduceMotion: grid.reduceMotion }
             }
 
             delegate: Item {

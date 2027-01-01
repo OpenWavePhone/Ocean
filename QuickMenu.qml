@@ -1,7 +1,8 @@
 import QtQuick
 import QtQuick.Effects
 import OpenWave.QuickMenu as Applets
-import "Motion.js" as Motion
+import OpenWave.Controls 1.0
+import OpenWave.Theme 1.0
 
 Item {
     id: menu
@@ -82,7 +83,7 @@ Item {
         settleAnimation.from = progress
         settleAnimation.to = toOpen ? 1 : 0
         const distance = Math.abs(settleAnimation.to - progress)
-        settleAnimation.duration = Motion.settleDuration(distance, (releaseVelocity || 0) / Math.max(1, height))
+        settleAnimation.duration = WRMotion.settleDuration(distance, (releaseVelocity || 0) / Math.max(1, height))
         settleAnimation.start()
     }
 
@@ -166,7 +167,7 @@ Item {
             color: Applets.Appearance.scrim
             Behavior on color {
                 enabled: !menu.reduceMotion
-                ColorAnimation { duration: 400; easing.type: Easing.InOutQuad }
+                WRColorFade { slow: true }
             }
         }
 
@@ -250,7 +251,7 @@ Item {
                             scale: tilePress.pressed ? 0.95 : 1
                             Behavior on scale {
                                 enabled: !menu.reduceMotion
-                                NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic }
+                                WRMove { quick: true }
                             }
                             Accessible.checkable: true
                             Accessible.checked: selected
@@ -291,7 +292,7 @@ Item {
                                 opacity: tile.selected ? 1 : 0
                                 Behavior on opacity {
                                     enabled: !menu.reduceMotion
-                                    NumberAnimation { duration: Motion.base; easing.type: Easing.OutCubic }
+                                    WRFade {}
                                 }
                             }
                             TapHandler {
@@ -333,13 +334,7 @@ Item {
                 readonly property int page: Math.max(0, Math.min(menu.pageCount - 1,
                     Math.round(contentX / Math.max(1, width))))
 
-                NumberAnimation {
-                    id: pageSnap
-                    target: pager
-                    property: "contentX"
-                    duration: menu.reduceMotion ? 0 : Motion.base
-                    easing.type: Easing.OutCubic
-                }
+                WRMove { id: pageSnap; target: pager; property: "contentX"; reduceMotion: menu.reduceMotion }
 
                 function snapToNearest() {
                     pageSnap.stop()

@@ -1,5 +1,6 @@
 import QtQuick
-import "Motion.js" as Motion
+import OpenWave.Controls 1.0
+import OpenWave.Theme 1.0
 
 Flickable {
     id: root
@@ -32,7 +33,7 @@ Flickable {
     property real topPadding: 51
     property real bottomPadding: rowSpacing
     readonly property real iconReveal: rowReveal(0)
-    function rowReveal(row) { return Math.max(0, Math.min(1, (revealProgress - 0.05 - row * Motion.rowLag) / 0.5)) }
+    function rowReveal(row) { return Math.max(0, Math.min(1, (revealProgress - 0.05 - row * WRMotion.rowLag) / 0.5)) }
     readonly property real labelReveal: Math.max(0, Math.min(1, (revealProgress - 0.2) / 0.6))
     readonly property int count: apps.length
     readonly property int dockSlots: Math.max(1, Math.floor(((rail ? railHeight : width) * displayScale + 35)
@@ -134,14 +135,7 @@ Flickable {
     onContentHeightChanged: Qt.callLater(constrainScroll)
     onHeightChanged: Qt.callLater(constrainScroll)
 
-    NumberAnimation {
-        id: returnAnimation
-        target: root
-        property: "contentY"
-        to: 0
-        duration: Motion.base
-        easing.type: Easing.OutCubic
-    }
+    WRMove { id: returnAnimation; target: root; property: "contentY"; to: 0 }
 
     Column {
         id: rows
@@ -149,11 +143,7 @@ Flickable {
         y: root.topPadding
         spacing: root.rowSpacing
         move: Transition {
-            NumberAnimation {
-                properties: "x,y"
-                duration: root.reduceMotion ? 0 : Motion.base
-                easing.type: Easing.OutCubic
-            }
+            WRMove { properties: "x,y"; reduceMotion: root.reduceMotion }
         }
         Repeater {
             id: rowRepeater
@@ -170,11 +160,7 @@ Flickable {
                 x: root.gridLeft
                 spacing: root.columnSpacing
                 move: Transition {
-                    NumberAnimation {
-                        properties: "x,y"
-                        duration: root.reduceMotion ? 0 : Motion.base
-                        easing.type: Easing.OutCubic
-                    }
+                    WRMove { properties: "x,y"; reduceMotion: root.reduceMotion }
                 }
                 function itemAt(index) { return icons.itemAt(index) }
                 Repeater {

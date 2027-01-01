@@ -2,6 +2,7 @@ pragma ComponentBehavior: Bound
 
 import QtQuick
 import QtQuick.Effects
+import OpenWave.Controls 1.0
 
 FocusScope {
     id: root
@@ -203,15 +204,7 @@ FocusScope {
         easing.bezierCurve: [0.22, 0.8, 0.3, 1, 1, 1]
     }
 
-    NumberAnimation {
-        id: slideOut
-        target: root
-        property: "slide"
-        to: 1.25
-        duration: 300
-        easing.type: Easing.InCubic
-        onFinished: root.finish()
-    }
+    WRMove { id: slideOut; target: root; property: "slide"; to: 1.25; onFinished: root.finish(); slow: true; leaving: true }
 
     component Caption: Text {
         color: "white"
@@ -326,7 +319,7 @@ FocusScope {
         visible: !root.locked && root.backdrop !== null && opacity > 0
         opacity: root.covering ? 1 : 0
 
-        Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : 420 } }
+        Behavior on opacity { WRFade { slow: true; reduceMotion: root.reduceMotion } }
 
         ShaderEffectSource {
             id: shadeSource
@@ -389,7 +382,7 @@ FocusScope {
                 : root.phase === "active" ? (root.pad ? 504 : 334) : 284
             transform: Translate { y: root.slide * card.height }
 
-            Behavior on height { NumberAnimation { duration: root.reduceMotion ? 0 : 260; easing.type: Easing.InOutQuad } }
+            Behavior on height { WRMove { reduceMotion: root.reduceMotion } }
 
             MouseArea {
                 anchors.fill: parent

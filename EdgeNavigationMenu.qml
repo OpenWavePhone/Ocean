@@ -1,7 +1,7 @@
 import QtQuick
 import QtQuick.Controls
 import QtQuick.Effects
-import "Motion.js" as Motion
+import OpenWave.Theme 1.0
 
 Item {
     id: root
@@ -32,7 +32,7 @@ Item {
     function close() { open = false }
 
     Behavior on progress {
-        NumberAnimation { duration: Motion.duration(Motion.base, root.reduceMotion); easing.type: Easing.OutCubic }
+        NumberAnimation { duration: WRMotion.duration(WRMotion.base, root.reduceMotion); easing.type: Easing.OutCubic }
     }
 
     MouseArea {

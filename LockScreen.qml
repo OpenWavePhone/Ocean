@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
-import "Motion.js" as Motion
+import OpenWave.Controls 1.0
+import OpenWave.Theme 1.0
 
 FocusScope {
     id: root
@@ -53,7 +54,7 @@ FocusScope {
     onCoveredChanged: if (covered) cancelReveal()
 
     Behavior on coverAmount {
-        NumberAnimation { duration: root.reduceMotion ? 0 : 420; easing.type: Easing.InOutQuad }
+        WRFade { slow: true; reduceMotion: root.reduceMotion }
     }
 
     component CoverBlur: MultiEffect {
@@ -473,7 +474,7 @@ FocusScope {
         returnAnimation.stop()
         revealAnimation.from = revealProgress
         const remaining = 1 - revealAnimation.from
-        revealAnimation.duration = Motion.settleDuration(remaining, -root.unlockReleaseVelocityY / Math.max(1, root.height))
+        revealAnimation.duration = WRMotion.settleDuration(remaining, -root.unlockReleaseVelocityY / Math.max(1, root.height))
         revealAnimation.start()
     }
 
@@ -515,7 +516,7 @@ FocusScope {
         target: root
         property: "revealProgress"
         to: 0
-        duration: Motion.duration(Motion.base, root.reduceMotion)
+        duration: WRMotion.duration(WRMotion.base, root.reduceMotion)
         easing.type: Easing.OutCubic
     }
 
@@ -524,7 +525,7 @@ FocusScope {
         target: root
         property: "revealProgress"
         to: 1
-        duration: Motion.duration(Motion.base, root.reduceMotion)
+        duration: WRMotion.duration(WRMotion.base, root.reduceMotion)
         easing.type: Easing.OutCubic
         onFinished: root.finishUnlock()
     }
@@ -534,7 +535,7 @@ FocusScope {
         target: root
         property: "revealProgress"
         to: 0
-        duration: Motion.duration(Motion.base, root.reduceMotion)
+        duration: WRMotion.duration(WRMotion.base, root.reduceMotion)
         easing.type: Easing.OutCubic
         onFinished: {
             root.unlocking = false

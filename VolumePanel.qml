@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
-import "Motion.js" as Motion
+import OpenWave.Theme 1.0
 
 Item {
     id: root
@@ -30,7 +30,7 @@ Item {
     }
 
     Behavior on opacity {
-        NumberAnimation { duration: Motion.duration(Motion.fast, root.reduceMotion) }
+        NumberAnimation { duration: WRMotion.duration(WRMotion.fast, root.reduceMotion) }
     }
 
     Timer {

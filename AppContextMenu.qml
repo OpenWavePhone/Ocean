@@ -1,5 +1,5 @@
 import QtQuick
-import "Motion.js" as Motion
+import OpenWave.Controls 1.0
 
 Item {
     id: root
@@ -48,8 +48,8 @@ Item {
         opacity: root.open ? 1 : 0
         scale: root.open ? 1 : 0.92
         transformOrigin: Item.Bottom
-        Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : Motion.fast; easing.type: Easing.OutCubic } }
-        Behavior on scale { NumberAnimation { duration: root.reduceMotion ? 0 : Motion.fast; easing.type: Easing.OutCubic } }
+        Behavior on opacity { WRFade { quick: true; reduceMotion: root.reduceMotion } }
+        Behavior on scale { WRMove { quick: true; reduceMotion: root.reduceMotion } }
 
         Column {
             anchors.fill: parent

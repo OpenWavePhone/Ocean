@@ -1,7 +1,8 @@
 pragma ComponentBehavior: Bound
 import QtQuick
 import QtQuick.Shapes
-import "Motion.js" as Motion
+import OpenWave.Controls 1.0
+import OpenWave.Theme 1.0
 
 Item {
     id: root
@@ -316,7 +317,7 @@ Item {
     Timer {
         id: layerSwitch
         property string next: "abc"
-        interval: root.reduceMotion ? 0 : Motion.pressIn
+        interval: root.reduceMotion ? 0 : WRMotion.pressIn
         onTriggered: root.page = next
     }
 
@@ -324,7 +325,7 @@ Item {
         objectName: "dropletBackground"
         anchors.fill: parent
         color: root.baseColor
-        Behavior on color { ColorAnimation { duration: root.reduceMotion ? 0 : Motion.base } }
+        Behavior on color { WRColorFade { reduceMotion: root.reduceMotion } }
     }
 
     Repeater {
@@ -391,7 +392,7 @@ Item {
                     font.pixelSize: keyItem.key.size || 40
                     textFormat: Text.PlainText
                     opacity: layerSwitch.running && keyItem.key.type === "char" ? 0 : 1
-                    Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : Motion.pressIn } }
+                    Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : WRMotion.pressIn } }
                 }
                 Rectangle {
                     visible: keyItem.shifted && root.shift === 2
@@ -444,10 +445,10 @@ Item {
             origin.y: droplet.shape ? droplet.shape.cy : 0
             xScale: droplet.shown ? 1 : 0.35
             yScale: droplet.shown ? 1 : 0.2
-            Behavior on xScale { NumberAnimation { duration: root.reduceMotion ? 0 : droplet.shown ? Motion.pressIn : Motion.fast; easing.type: Easing.OutCubic } }
-            Behavior on yScale { NumberAnimation { duration: root.reduceMotion ? 0 : droplet.shown ? Motion.pressIn : Motion.fast; easing.type: Easing.OutCubic } }
+            Behavior on xScale { NumberAnimation { duration: root.reduceMotion ? 0 : droplet.shown ? WRMotion.pressIn : WRMotion.fast; easing.type: Easing.OutCubic } }
+            Behavior on yScale { NumberAnimation { duration: root.reduceMotion ? 0 : droplet.shown ? WRMotion.pressIn : WRMotion.fast; easing.type: Easing.OutCubic } }
         }
-        Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : droplet.shown ? Motion.pressIn : Motion.fast } }
+        Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : droplet.shown ? WRMotion.pressIn : WRMotion.fast } }
 
         Shape {
             anchors.fill: parent

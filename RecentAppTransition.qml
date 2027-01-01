@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Effects
-import "Motion.js" as Motion
+import OpenWave.Theme 1.0
 
 Item {
     id: root
@@ -55,7 +55,7 @@ Item {
         property: "expansion"
         from: 0
         to: 1
-        duration: root.reduceMotion ? 0 : Motion.base + Motion.fast
+        duration: root.reduceMotion ? 0 : WRMotion.base + WRMotion.fast
         easing.type: Easing.OutCubic
         onFinished: root.expanded()
     }
@@ -66,7 +66,7 @@ Item {
         property: "liveOpacity"
         from: 0
         to: 1
-        duration: Motion.duration(Motion.fast + 40, root.reduceMotion)
+        duration: WRMotion.duration(WRMotion.fast + 40, root.reduceMotion)
         easing.type: Easing.OutCubic
         onFinished: root.finished()
     }
@@ -107,7 +107,7 @@ Item {
         layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
         Rectangle {
             anchors.fill: parent
-            radius: Motion.coverRadius * (1 - root.expansion)
+            radius: WRMotion.coverRadius * (1 - root.expansion)
         }
     }
 

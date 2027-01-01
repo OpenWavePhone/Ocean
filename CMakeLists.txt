@@ -47,7 +47,6 @@ qt_add_qml_module(appOceanLauncher
     IMPORT_PATH "${OpenWaveSDK_QML_IMPORT_PATH}"
     QML_FILES
         Main.qml
-        Motion.js
         LockScreen.qml
         CallLayer.qml
         CallGlyph.qml
@@ -83,7 +82,6 @@ qt_add_qml_module(appOceanLauncher
         GlyphButton.qml
         PromptDialog.qml
         PromptDropdown.qml
-        VerticalUnfoldTransition.qml
         DropletKeyboard.qml
         DropletLayer.qml
     RESOURCES

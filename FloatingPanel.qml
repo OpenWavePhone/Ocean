@@ -1,5 +1,5 @@
 import QtQuick
-import "Motion.js" as Motion
+import OpenWave.Controls 1.0
 
 Item {
     id: root
@@ -24,7 +24,7 @@ Item {
     visible: shown
     opacity: shown ? 1 : 0
     onShownChanged: if (!shown) confirming = false
-    Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : Motion.fast; easing.type: Easing.OutCubic } }
+    Behavior on opacity { WRFade { quick: true; reduceMotion: root.reduceMotion } }
 
     Item {
         id: holder
@@ -65,7 +65,7 @@ Item {
         color: "#d90e1624"
         visible: opacity > 0
         opacity: root.confirming ? 1 : 0
-        Behavior on opacity { NumberAnimation { duration: root.reduceMotion ? 0 : Motion.fast } }
+        Behavior on opacity { WRFade { quick: true; reduceMotion: root.reduceMotion } }
 
         TapHandler {
             enabled: root.confirming

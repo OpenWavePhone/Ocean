@@ -1,6 +1,7 @@
 import QtQuick
 import QtQuick.Effects
-import "Motion.js" as Motion
+import OpenWave.Controls 1.0
+import OpenWave.Theme 1.0
 
 Item {
     id: card
@@ -33,15 +34,15 @@ Item {
     height: 445
     opacity: revealed ? 1 : 0
     readonly property bool pressedDown: gesture.pressed && !armed && !moved && !terminating
-    scale: (revealed || reduceMotion ? 1 : 0.94) * (pressedDown ? Motion.coverPress : 1)
+    scale: (revealed || reduceMotion ? 1 : 0.94) * (pressedDown ? WRMotion.coverPress : 1)
     transformOrigin: Item.Center
     Behavior on opacity {
-        NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic }
+        WRFade { quick: true }
     }
     Behavior on scale {
         NumberAnimation {
-            duration: card.reduceMotion ? 0 : (card.pressedDown ? Motion.pressIn
-                : (card.revealed ? Motion.pressOut : Motion.base))
+            duration: card.reduceMotion ? 0 : (card.pressedDown ? WRMotion.pressIn
+                : (card.revealed ? WRMotion.pressOut : WRMotion.base))
             easing.type: Easing.OutCubic
         }
     }
@@ -99,25 +100,12 @@ Item {
         }
     }
 
-    NumberAnimation {
-        id: returnAnimation
-        target: visual
-        property: "x"
-        to: 0
-        duration: card.reduceMotion ? 0 : Motion.base
-        easing.type: Easing.OutCubic
-    }
+    WRMove { id: returnAnimation; target: visual; property: "x"; to: 0; reduceMotion: card.reduceMotion }
 
     SequentialAnimation {
         id: dismissAnimation
         PauseAnimation { duration: card.reduceMotion ? 0 : 120 }
-        NumberAnimation {
-            target: visual
-            property: "x"
-            to: card.dismissalTargetX
-            duration: card.reduceMotion ? 0 : Motion.slow
-            easing.type: Easing.InOutCubic
-        }
+        WRMove { target: visual; property: "x"; to: card.dismissalTargetX; slow: true; reduceMotion: card.reduceMotion }
         onFinished: {
             if (card.terminating)
                 card.terminationRequested(card.appId, card)
@@ -171,7 +159,7 @@ Item {
             anchors.fill: parent
             anchors.leftMargin: 4
             anchors.topMargin: 8
-            radius: Motion.coverRadius
+            radius: WRMotion.coverRadius
             color: "#55000000"
         }
 
@@ -198,7 +186,7 @@ Item {
 
         Rectangle {
             anchors.fill: parent
-            radius: Motion.coverRadius
+            radius: WRMotion.coverRadius
             color: "transparent"
             border.width: 1
             border.color: "#33ffffff"
@@ -209,7 +197,7 @@ Item {
             anchors.fill: parent
             visible: false
             layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software
-            Rectangle { anchors.fill: parent; radius: Motion.coverRadius }
+            Rectangle { anchors.fill: parent; radius: WRMotion.coverRadius }
         }
     }
 

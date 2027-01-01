@@ -1,6 +1,6 @@
 import QtQuick
 import QtQuick.Shapes
-import "Motion.js" as Motion
+import OpenWave.Theme 1.0
 
 FocusScope {
     id: root
@@ -103,7 +103,7 @@ FocusScope {
     Behavior on level {
         enabled: root.open && !root.dragging && !root.reduceMotion
         NumberAnimation {
-            duration: Motion.slow + 60
+            duration: WRMotion.slow + 60
             easing.type: Easing.BezierSpline
             easing.bezierCurve: [0.22, 0.8, 0.3, 1, 1, 1]
         }

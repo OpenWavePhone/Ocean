@@ -204,7 +204,7 @@ Item {
             backend.request = Object.assign({}, backend.request, {message: "Network configuration details. ".repeat(30)})
             // Update the pending request without interrupting an already visible prompt.
             dialog.shownRequest = backend.request
-            verify(viewport.contentHeight > viewport.height)
+            tryVerify(() => viewport.contentHeight > viewport.height)
             dialog.focusForm(false)
             verify(viewport.contentY >= 0)
             dialog.setField("ipMode", "automatic")
@@ -241,6 +241,121 @@ Item {
             compare(backend.values.password, "test-password")
             tryCompare(dialog, "phase", "hidden")
             compare(Object.keys(dialog.formValues).length, 0)
+        }
+        function newVault(extra) {
+            open("multi_text_input", Object.assign({title: "New vault", message: "", fieldOrder: "name,password,again",
+                acceptLabel: "Create", allowPasswordReveal: true, fields: {
+                    name: {placeholder: "Name", minLength: 1, maxLength: 40},
+                    password: {placeholder: "Password", secret: true, optional: true, minLength: 6, maxLength: 64},
+                    again: {placeholder: "The password again", secret: true, matches: "password"}}}, extra || {}))
+            tryCompare(dialog, "phase", "open")
+        }
+        function test_textBoxesSayWhatIsMissing() {
+            screen.width = 544; screen.height = 960
+            newVault()
+            const name = findChild(dialog, "systemPromptField_name")
+            const password = findChild(dialog, "systemPromptField_password")
+            const again = findChild(dialog, "systemPromptField_again")
+            const problem = key => findChild(dialog, "systemPromptFieldProblem_" + key)
+            const accept = findChild(dialog, "systemPromptAccept")
+            compare(name.activeFocus, true)
+            compare(problem("name").visible, false)
+            compare(dialog.inputValid, false)
+            compare(accept.opacity, 1)
+            password.forceActiveFocus()
+            mouseClick(accept)
+            compare(backend.replies, 0)
+            compare(problem("name").visible, true)
+            compare(problem("name").text, "This is still empty.")
+            compare(name.activeFocus, true)
+            dialog.setField("name", "Diary")
+            compare(problem("name").visible, false)
+            dialog.setField("password", "short")
+            compare(problem("password").text, "Use at least 6 characters.")
+            dialog.setField("password", "secret-1")
+            compare(problem("password").visible, false)
+            dialog.setField("again", "secret-2")
+            compare(problem("again").text, "The two passwords are not the same.")
+            mouseClick(accept)
+            compare(backend.replies, 0)
+            compare(again.activeFocus, true)
+            const panel = findChild(dialog, "systemPromptPanel")
+            verify(accept.mapToItem(panel, 0, accept.height).y <= panel.height)
+            dialog.setField("again", "secret-1")
+            compare(dialog.inputValid, true)
+            mouseClick(accept)
+            compare(backend.result, "accepted")
+            compare(backend.values.name, "Diary")
+            compare(backend.values.password, "secret-1")
+            tryCompare(dialog, "phase", "hidden")
+            compare(Object.keys(dialog.formValues).length, 0)
+            newVault()
+            compare(problem("name").visible, false)
+            dialog.setField("name", "Open")
+            compare(dialog.inputValid, true)
+            dialog.respond("cancelled")
+        }
+        function test_textBoxesEnterAndReveal() {
+            newVault()
+            const name = findChild(dialog, "systemPromptField_name")
+            const password = findChild(dialog, "systemPromptField_password")
+            const again = findChild(dialog, "systemPromptField_again")
+            keyClick(Qt.Key_A)
+            compare(dialog.formValues.name, "a")
+            keyClick(Qt.Key_Return)
+            compare(password.activeFocus, true)
+            compare(backend.replies, 0)
+            for (const box of [password, again]) {
+                compare(box.echoMode, TextInput.Password)
+                compare(box.passwordCharacter, "•")
+                for (const key of "secret") keyClick(key)
+                if (box === password) keyClick(Qt.Key_Return)
+            }
+            const reveal = findChild(dialog, "systemPromptShowPassword")
+            compare(reveal.visible, true)
+            mouseClick(reveal)
+            compare(again.activeFocus, true)
+            compare(password.echoMode, TextInput.Normal)
+            compare(again.echoMode, TextInput.Normal)
+            again.forceActiveFocus()
+            keyClick(Qt.Key_Return)
+            compare(backend.values.again, "secret")
+        }
+        function test_textBoxesStayInViewAboveTheKeyboard() {
+            screen.width = 960; screen.height = 544
+            newVault({message: "With a password, the notes are encrypted. If you forget it, they are gone."})
+            const again = findChild(dialog, "systemPromptField_again")
+            const viewport = findChild(dialog, "systemPromptFormViewport")
+            const first = findChild(dialog, "systemPromptField_name")
+            const message = findChild(dialog, "systemPromptFormMessage")
+            verify(message.text.length > 0)
+            const inView = field => {
+                const top = field.mapToItem(viewport, 0, 0).y
+                return top >= -1 && top + field.height <= viewport.height + 1
+            }
+            again.forceActiveFocus()
+            dialog.safeBottom = 273 // the keyboard's height on a phone held sideways
+            tryVerify(() => inView(again))
+            first.forceActiveFocus()
+            tryVerify(() => inView(first))
+            const accept = findChild(dialog, "systemPromptAccept")
+            const panel = findChild(dialog, "systemPromptPanel")
+            tryVerify(() => accept.mapToItem(panel, 0, accept.height).y <= panel.height)
+            verify(panel.y + panel.height <= screen.height - 273)
+            // What is wrong with a box is in view too.
+            dialog.setField("name", "trip")
+            dialog.setField("password", "secret1")
+            dialog.setField("again", "secret2")
+            dialog.respond("accepted")
+            compare(backend.replies, 0)
+            tryVerify(() => again.activeFocus)
+            const problem = findChild(dialog, "systemPromptFieldProblem_again")
+            tryVerify(() => problem.visible && inView(problem))
+            // The message is still there, above the first box.
+            viewport.contentY = 0
+            compare(message.mapToItem(viewport, 0, 0).y, 0)
+            dialog.safeBottom = Qt.binding(() => 55 * dialog.uiScale)
+            dialog.respond("cancelled")
         }
         function test_dropdown_slides_down_and_open_network_needs_no_password() {
             networkForm()
@@ -514,7 +629,7 @@ Item {
             const panel = findChild(dialog, "systemPromptPanel")
             const input = findChild(dialog, "systemPromptInput")
             const title = findChild(dialog, "systemPromptTitle")
-            verify(panel.height >= 210 && panel.height <= 235)
+            verify(panel.height >= 210 && panel.height <= 250)
             compare(panel.width, 622)
             compare(title.font.weight, Font.ExtraLight)
             compare(input.font.weight, Font.ExtraLight)
@@ -524,6 +639,24 @@ Item {
             mouseClick(findChild(dialog, "systemPromptCancel"))
             compare(backend.result, "cancelled")
             tryCompare(dialog, "phase", "hidden")
+        }
+        function test_compact_prompt_keeps_buttons_below_the_line_data() {
+            return [{tag: "phone", width: 544, height: 960}, {tag: "sideways", width: 960, height: 544},
+                    {tag: "large", width: 768, height: 1366}]
+        }
+        function test_compact_prompt_keeps_buttons_below_the_line(data) {
+            screen.width = data.width; screen.height = data.height
+            dialog.reduceMotion = true
+            open("text_input", {title: "Rename", message: "", initialText: "notes", acceptLabel: "Rename"})
+            tryCompare(dialog, "phase", "open")
+            waitForRendering(dialog)
+            const panel = findChild(dialog, "systemPromptPanel")
+            const input = findChild(dialog, "systemPromptInput")
+            const bottom = input.mapToItem(panel, 0, input.height).y
+            for (const name of ["systemPromptCancel", "systemPromptAccept"]) {
+                const top = findChild(dialog, name).mapToItem(panel, 0, 0).y
+                verify(top >= bottom + 6, name + " starts at " + top + ", the line is at " + bottom)
+            }
         }
         function test_input_validation_and_plain_text() {
             dialog.reduceMotion = true

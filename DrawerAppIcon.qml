@@ -1,5 +1,6 @@
 import QtQuick
-import "Motion.js" as Motion
+import OpenWave.Controls 1.0
+import OpenWave.Theme 1.0
 
 Item {
     id: root
@@ -39,7 +40,7 @@ Item {
     width: 115
     height: 163
     enabled: reveal > 0.5
-    scale: pressed ? Motion.pressScale : 1
+    scale: pressed ? WRMotion.pressScale : 1
     opacity: (launching ? 0 : dragging ? 0.3 : 1) * reveal
     transform: [
         Scale {
@@ -63,14 +64,14 @@ Item {
         running: root.movable
         loops: Animation.Infinite
         onRunningChanged: if (!running) root.pulse = 1
-        NumberAnimation { target: root; property: "pulse"; to: 1.12; duration: Motion.pulse; easing.type: Easing.InOutSine }
-        NumberAnimation { target: root; property: "pulse"; to: 1; duration: Motion.pulse; easing.type: Easing.InOutSine }
+        NumberAnimation { target: root; property: "pulse"; to: 1.12; duration: WRMotion.pulse; easing.type: Easing.InOutSine }
+        NumberAnimation { target: root; property: "pulse"; to: 1; duration: WRMotion.pulse; easing.type: Easing.InOutSine }
     }
     Behavior on scale {
-        NumberAnimation { duration: root.pressed ? Motion.pressIn : Motion.pressOut; easing.type: Easing.OutCubic }
+        NumberAnimation { duration: root.pressed ? WRMotion.pressIn : WRMotion.pressOut; easing.type: Easing.OutCubic }
     }
     Behavior on opacity {
-        NumberAnimation { duration: Motion.fast; easing.type: Easing.OutCubic }
+        WRFade { quick: true }
     }
     Accessible.role: Accessible.Button
     Accessible.name: title
@@ -164,7 +165,7 @@ Item {
         radius: 28
         color: "white"
         opacity: root.movable ? 0.18 : 0
-        Behavior on opacity { NumberAnimation { duration: Motion.fast } }
+        Behavior on opacity { WRFade { quick: true } }
         z: -1
     }
 

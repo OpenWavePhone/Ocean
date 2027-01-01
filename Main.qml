@@ -5,7 +5,8 @@ import OpenWave.Shell 1.0
 import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
 import OpenWave.QuickMenu as Applets
-import "Motion.js" as Motion
+import OpenWave.Controls 1.0
+import OpenWave.Theme 1.0
 
 ApplicationWindow {
     id: root
@@ -1691,21 +1692,9 @@ ApplicationWindow {
 
     SequentialAnimation {
         id: rotateAnimation
-        NumberAnimation {
-            target: root
-            property: "foldAmount"
-            to: 0.02
-            duration: Motion.fast
-            easing.type: Easing.InCubic
-        }
+        WRMove { target: root; property: "foldAmount"; to: 0.02; quick: true; leaving: true }
         ScriptAction { script: root.setRotation(root.targetAngle) }
-        NumberAnimation {
-            target: root
-            property: "foldAmount"
-            to: 1
-            duration: Motion.base
-            easing.type: Easing.OutCubic
-        }
+        WRMove { target: root; property: "foldAmount"; to: 1 }
         ScriptAction { script: root.rotating = false }
     }
 
@@ -1715,7 +1704,7 @@ ApplicationWindow {
         property: "exitProgress"
         from: 0
         to: 1
-        duration: Motion.duration(Motion.base, root.reduceMotion)
+        duration: WRMotion.duration(WRMotion.base, root.reduceMotion)
         easing.type: Easing.OutCubic
         onFinished: root.finishExit()
     }
@@ -1889,7 +1878,7 @@ ApplicationWindow {
             opacity: root.dismissalGlow * 0.54
             visible: opacity > 0
             Behavior on opacity {
-                NumberAnimation { duration: root.reduceMotion ? 0 : Motion.fast }
+                WRFade { quick: true; reduceMotion: root.reduceMotion }
             }
         }
 
@@ -1901,8 +1890,8 @@ ApplicationWindow {
             visible: recentApps.count > 0 && !root.applicationVisible && !root.liveWindow
                      && !loadingView.active && !drawerSheet.open
             enabled: visible && !recentTransition.active
-            scale: root.reduceMotion ? 1 : 1 - Motion.depthScale * depth
-            opacity: 1 - Motion.depthDim * depth
+            scale: root.reduceMotion ? 1 : 1 - WRMotion.depthScale * depth
+            opacity: 1 - WRMotion.depthDim * depth
             transformOrigin: Item.Center
             x: 32 + (root.rotationAngle < 0 ? 203 : 0)
             y: root.landscape ? 100 : 147
@@ -2219,7 +2208,7 @@ ApplicationWindow {
                     var remainingDistance = Math.abs(targetY - drawerSheet.y)
                     var fraction = remainingDistance / fullDistance
 
-                    snapAnimation.duration = Motion.settleDuration(fraction, velocity || 0)
+                    snapAnimation.duration = WRMotion.settleDuration(fraction, velocity || 0)
 
                     snapAnimation.start()
                 }
@@ -2248,7 +2237,7 @@ ApplicationWindow {
                     var progress = (closedY - y) / travel
                     var openingVelocity = travel > 0 ? -(releaseVelocityY || 0) / travel : 0
 
-                    if (Motion.projected(progress, openingVelocity) >= 0.5)
+                    if (WRMotion.projected(progress, openingVelocity) >= 0.5)
                         openDrawer(openingVelocity)
                     else
                         closeDrawer(-openingVelocity)
@@ -2475,7 +2464,7 @@ ApplicationWindow {
                 GradientStop { position: 1; color: "#00ff233a" }
             }
             Behavior on opacity {
-                NumberAnimation { duration: root.reduceMotion ? 0 : Motion.fast }
+                WRFade { quick: true; reduceMotion: root.reduceMotion }
             }
         }
 
@@ -2662,7 +2651,7 @@ ApplicationWindow {
             transform: Translate {
                 y: -root.appPan
                 Behavior on y {
-                    NumberAnimation { duration: root.reduceMotion ? 0 : Motion.base; easing.type: Easing.OutCubic }
+                    WRMove { reduceMotion: root.reduceMotion }
                 }
             }
         }
@@ -2882,7 +2871,9 @@ ApplicationWindow {
             z: 130
             safeBottom: Math.max(0, y + height - (oceanScreen.height - dropletLayer.coverage))
             backend: root.promptBackend
-            backdrop: root.promptOwnerSurface || (root.appLoading && !root.applicationVisible ? loadingView : root.backdropItem)
+            // phoc's live picture of the app can't be blurred: there, backdropItem is the still one.
+            backdrop: root.promptOwnerSurface && !root.outside ? root.promptOwnerSurface
+                : root.appLoading && !root.applicationVisible ? loadingView : root.backdropItem
             reduceMotion: root.reduceMotion
             canPresent: !root.sessionLocked && (!root.displayedPromptRequest.applicationId
                 || root.displayedPromptRequest.ownerPid === 0
@@ -2906,7 +2897,7 @@ ApplicationWindow {
             visible: root.quickMenuBackend && root.quickMenuBackend.softwareBrightnessActive
             opacity: visible ? (100 - root.quickMenuBackend.brightness) / 100 * 0.65 : 0
             color: "black"
-            Behavior on opacity { NumberAnimation { duration: Motion.fast } }
+            Behavior on opacity { WRFade { quick: true } }
         }
 
         Rectangle {
