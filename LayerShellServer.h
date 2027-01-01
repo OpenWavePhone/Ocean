@@ -181,6 +181,7 @@ private:
     quint32 m_serial = 0;
     QSize m_sent;
     QRect m_geometry;
+    QMargins m_counted; // what the server last took into account
     wl_client *m_client = nullptr;
     bool m_panel = false;
     bool m_held = false;

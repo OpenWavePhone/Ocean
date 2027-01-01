@@ -14,8 +14,11 @@ Item {
     property bool external: false
     property real externalHeight: 0
     readonly property real keyboardFit: height > 0 ? Math.min(1, height * 0.5 / keyboard.height) : 1
-    readonly property real keyboardHeight: external ? externalHeight : keyboard.height * keyboardFit
-    readonly property real coverage: external ? externalHeight : keyboardHeight * reveal
+    // The keyboard of its own program takes up to half of the screen as well. Right after a turn it still goes by the
+    // old screen, and for a moment asks for more than there is.
+    readonly property real externalLimit: height > 0 ? Math.ceil(height * 0.51) : externalHeight
+    readonly property real keyboardHeight: external ? Math.min(externalHeight, externalLimit) : keyboard.height * keyboardFit
+    readonly property real coverage: external ? keyboardHeight : keyboardHeight * reveal
     readonly property bool wanted: input !== null && input.open && allowed
 
     function dismiss() {

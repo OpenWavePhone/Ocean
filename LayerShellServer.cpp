@@ -494,7 +494,6 @@ void LayerSurface::refresh()
 
     const QRect oldGeometry = m_geometry;
     const bool oldMapped = m_mapped;
-    const QMargins oldContribution = contribution();
 
     const QSize output = m_server->outputSize();
     QSize configure;
@@ -514,8 +513,12 @@ void LayerSurface::refresh()
 
     if (oldGeometry != m_geometry || oldMapped != m_mapped)
         emit changed();
-    if (oldContribution != contribution())
+    // commit() has already taken over the new values, so this can't be compared with what was there at the start.
+    const QMargins wanted = contribution();
+    if (wanted != m_counted) {
+        m_counted = wanted;
         m_server->surfaceChanged();
+    }
 }
 
 void LayerSurface::surfaceGone()

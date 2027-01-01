@@ -307,6 +307,20 @@ private slots:
         QVERIFY(first(m_server->surfaces()));
     }
 
+    void followsTheKeyboardsHeight()
+    {
+        m_server->setTrustedExecutables({ QCoreApplication::applicationFilePath() });
+        Panel *keyboard = m_client->create(0, 300, Bottom | Left | Right, "keyboard", 0, 300);
+        m_client->draw(keyboard);
+        QCOMPARE(m_server->exclusiveBottom(), 300);
+        for (const int height : { 200, 250, 0 }) {
+            zwlr_layer_surface_v1_set_exclusive_zone(keyboard->layer, height);
+            wl_surface_commit(keyboard->surface);
+            m_client->pump();
+            QCOMPARE(m_server->exclusiveBottom(), height);
+        }
+    }
+
     void movesPanelsAboveTheKeyboard()
     {
         Panel *panel = m_client->create(200, 100, Bottom);
