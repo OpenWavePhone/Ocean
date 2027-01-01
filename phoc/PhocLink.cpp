@@ -306,10 +306,11 @@ private:
             m_pressed(key, pressed);
     }
 
-    // Not F6 to F8, which stand for them on a computer's keyboard: phoc gives those only to the window that is in use.
+    // F6 to F8 stand for them on a computer's keyboard. phoc needs a patch to give those to the shell.
     const QHash<QString, int> m_names{
         {QStringLiteral("XF86PowerOff"), Qt::Key_PowerOff}, {QStringLiteral("XF86AudioRaiseVolume"), Qt::Key_VolumeUp},
-        {QStringLiteral("XF86AudioLowerVolume"), Qt::Key_VolumeDown}};
+        {QStringLiteral("XF86AudioLowerVolume"), Qt::Key_VolumeDown},
+        {QStringLiteral("F8"), Qt::Key_F8}, {QStringLiteral("F7"), Qt::Key_F7}, {QStringLiteral("F6"), Qt::Key_F6}};
     QHash<uint32_t, int> m_actions;
     std::function<void(int, bool)> m_pressed;
 };

@@ -135,7 +135,7 @@ An application should choose its text size by the shorter side of its window, no
 - An application is recognised by the name its window gives itself, because phoc doesn't tell which process a window belongs to.
 - While the keyboard is open, applications get a smaller window instead of being pushed up. On a turned screen that leaves room for only one or two rows.
 - The keyboard gives no automatic capitals or suggestions.
-- F6 to F8 don't work as side buttons. The real buttons do.
+- F6 to F8 work as side buttons only with OpenWave's phoc, which has a patch for them. With another phoc they go to the application in front. The real buttons always work.
 
 ### Android
 
