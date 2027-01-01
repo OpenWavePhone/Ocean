@@ -153,24 +153,22 @@ This was tried with a stand-in for Waydroid's window, not with Waydroid itself.
 
 ```sh
 cd OceanLauncher/OceanLauncher/tests/wayland-session
-OPENWAVE_TEST_SHELL=BUILD/ocean-launcher OPENWAVE_TEST_LIBRARIES=SDK/usr/lib64 \
-  unshare -Urmnpf --mount-proc sh -c 'ip link set lo up; exec python3 test_wayland_session.py -v'
+OPENWAVE_TEST_SHELL=BUILD/ocean-launcher OPENWAVE_TEST_LIBRARIES=SDK/usr/lib64 ./test-wayland-session.sh
 ```
 
-Without the two variables it tests the shell already in `rootfs/`. Append a class name to run one class.
+Without the two variables it tests the shell already in `rootfs/`. It always checks how the display backend and the socket are chosen, and then these groups, all at the same time. Append the names of groups to run only those.
 
-| Class | Covers |
+| Group | Covers |
 | --- | --- |
-| `DisplayBackendTests` | backend and socket selection |
-| `ProtocolTests` | socket, globals, buffers, frame callbacks, invalid requests, several clients, a killed client |
-| `PresentationTests` | pixels on the screen, pointer, keyboard and touch, fullscreen |
-| `BackendTests` | nested, headless, and the error without a display |
-| `RestartTests` | a restarted compositor accepts new clients |
-| `SocketTests` | a custom socket name; appd's real socket publication with an isolated client |
+| `protocol` | socket, globals, buffers, frame callbacks, invalid requests, several clients, a killed client |
+| `presentation` | pixels on the screen, pointer, keyboard and touch, fullscreen |
+| `backends` | nested, headless, and the error without a display |
+| `restart` | a restarted compositor accepts new clients |
+| `sockets` | a custom socket name; appd's real socket publication with an isolated client |
 
 `wayland-test-client.c` is a small client using only libwayland and xdg-shell. It also works by hand in any Wayland session: `wayland-test-client globals` or `wayland-test-client window`.
 
-The tests use a stand-in for appd. They do not cover DRM/KMS, a GPU, Android's hardware composer (only that the backend is selected or refused correctly), SELinux, Landlock, seccomp, or HALF being lost and coming back.
+The tests use a stand-in for appd (`fake-appd.c`), and `screen.c` for the mouse, the keyboard, the finger and the picture. They do not cover DRM/KMS, a GPU, Android's hardware composer (only that the backend is selected or refused correctly), SELinux, Landlock, seccomp, or HALF being lost and coming back.
 
 ## Debugging
 
