@@ -28,6 +28,7 @@ GVariant *call(GDBusConnection *bus, const char *method, GVariant *arguments,
         interfaceName, method, arguments, nullptr, G_DBUS_CALL_FLAGS_NONE,
         timeout, nullptr, &failure);
     if (failure) {
+        g_dbus_error_strip_remote_error(failure);
         *error = QString::fromUtf8(failure->message);
         g_clear_error(&failure);
     }
