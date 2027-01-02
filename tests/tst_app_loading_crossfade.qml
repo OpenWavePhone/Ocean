@@ -19,6 +19,7 @@ Item {
         function test_source_to_loading_then_application() {
             loading.startCrossfade("files", "Files", Qt.resolvedUrl("../assets/icons/Files.svg"))
             verify(loading.active)
+            verify(loading.opening) // A window that is already there has to wait.
             verify(loading.crossfade)
             compare(loading.selectedIcon, null)
             compare(ready.count, 0)
@@ -34,6 +35,7 @@ Item {
             compare(ready.count, 0)
             tryCompare(ready, "count", 1)
             compare(loading.progress, 1)
+            verify(!loading.opening)
             compare(loading.opacity, 1)
             verify(!loading.handingOff)
             wait(80)
@@ -55,6 +57,7 @@ Item {
             wait(360)
             compare(ready.count, 0)
             verify(!loading.active)
+            verify(!loading.opening)
             loading.startCrossfade("files", "Files", "")
             tryCompare(ready, "count", 1)
         }

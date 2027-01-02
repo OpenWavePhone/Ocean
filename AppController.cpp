@@ -74,7 +74,8 @@ AppController::AppController(QObject *parent)
                 if (state == "Stopped" && !requested && error.isEmpty() && openwaveAndroidApplicationIdPrefix(id))
                     emit androidAppStopped(id);
                 if (id == "com.openwave.settings") emit preferencesChanged();
-                emit launchFinished(id, error);
+                // The same application can already be opening again. Only its previous process has ended.
+                if (!requested) emit launchFinished(id, error);
             }
             emit runningAppsChanged();
         });

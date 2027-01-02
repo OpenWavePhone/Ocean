@@ -24,6 +24,7 @@ Item {
     property bool popping: false
     property bool launchOnReady: true
     readonly property bool active: selectedIcon !== null || crossfade || popping
+    readonly property bool opening: active && !handingOff && progress < 1
     readonly property real iconTop: Math.round(height * 430 / 1366)
     readonly property real titleTop: iconTop + 148
     readonly property real spinnerTop: iconTop + 281
@@ -140,6 +141,8 @@ Item {
         anchors.fill: parent
         source: root.wallpaper
         opacity: root.crossfade ? 1 : root.progress
+        // Blurred once. The spinner would otherwise blur the whole screen again with every step.
+        layer.enabled: root.active
     }
 
     MouseArea { anchors.fill: parent }
@@ -203,12 +206,12 @@ Item {
                 }
             }
         }
-        NumberAnimation on rotation {
-            from: 0
-            to: 360
-            duration: 1000
-            loops: Animation.Infinite
+        // Every step draws the whole screen, while the app needs the processor to start. 30 a second are enough.
+        Timer {
+            interval: 33
+            repeat: true
             running: spinner.spinning
+            onTriggered: spinner.rotation = (spinner.rotation + 12) % 360
         }
     }
 

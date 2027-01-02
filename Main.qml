@@ -36,7 +36,7 @@ ApplicationWindow {
     property var orientationSensor: null
     property bool sensorPending: false
     readonly property bool rotationBlocked: rotating || sessionLocked || transitionBusy || appLoading
-        || promptModal || pendingTerminationAppId !== "" || recentTransition.active || (outside && androidInFront)
+        || promptModal || recentTransition.active || (outside && androidInFront)
     function rotate() {
         turnTo(landscape ? 0 : 90)
     }
@@ -148,7 +148,10 @@ ApplicationWindow {
     property real appPan: 0
     readonly property var dropletSurface: dropletInput && dropletInput.open && applicationVisible
         && foregroundSurface && dropletInput.field === foregroundSurface ? foregroundSurface : null
-    onReduceMotionChanged: publishKeyboardAccent()
+    onReduceMotionChanged: {
+        publishKeyboardAccent()
+        if (outside) phoc.setAnimations(!reduceMotion)
+    }
     function publishKeyboardAccent() {
         const accent = Applets.Appearance.accent
         inputMethodServer.publishState(accent.hslHue, accent.hslSaturation, oceanScreen.width, oceanScreen.height,
@@ -270,12 +273,11 @@ ApplicationWindow {
     property var androidRevealItem: null
     property var androidRevealAfter: null
     property bool androidRevealBypass: false
-    property string pendingTerminationAppId: ""
+    property var leavingCards: ({})
+    property var earlyWindow: null
     property string pendingVisualLaunch: ""
     property string deferredLockedAppId: ""
     readonly property bool sessionLocked: lockController ? lockController.locked : false
-    property bool terminationProcessExited: false
-    property bool terminationSurfaceGone: false
     readonly property var appArtwork: appController ? appController.appArtwork : ({})
     readonly property bool reduceMotion: appController ? appController.reduceMotion : false
     readonly property bool appLoading: loadingView.active
@@ -302,9 +304,8 @@ ApplicationWindow {
     onAppSurfacesChanged: presentPromptOwner()
     onTransitionBusyChanged: { presentPromptOwner(); Qt.callLater(root.presentPendingLaunch) }
     onAppLoadingChanged: { presentPromptOwner(); Qt.callLater(root.presentPendingLaunch) }
-    onPendingTerminationAppIdChanged: Qt.callLater(root.presentPendingLaunch)
     function presentPendingLaunch() {
-        if (!pendingVisualLaunch || sessionLocked || appLoading || transitionBusy || pendingTerminationAppId) return
+        if (!pendingVisualLaunch || sessionLocked || appLoading || transitionBusy) return
         const appId = pendingVisualLaunch
         pendingVisualLaunch = ""
         if (appController && appController.isWindowless(appId)) {
@@ -319,6 +320,7 @@ ApplicationWindow {
         launchSourceSurface = foregroundSurface
         console.info("Ocean crossfading to the loading screen for " + appId)
         loadingView.startCrossfade(appId, artwork ? artwork[0] : appId, artwork ? artwork[1] : "")
+        if (appController) appController.launchExternalApp(appId)
     }
     Connections {
         target: root.promptBackend
@@ -534,16 +536,13 @@ ApplicationWindow {
             Qt.callLater(root.syncAndroidCards)
         }
         function onAppProcessExited(appId) {
-            if (appId === root.pendingTerminationAppId) {
-                root.terminationProcessExited = true
-                root.completeTermination()
-            }
+            console.info("Ocean sees that " + appId + " has ended")
         }
         function onTerminationFailed(appId, message) {
-            if (appId === root.pendingTerminationAppId) {
-                root.pendingTerminationAppId = ""
-                root.dismissalGlow = 0
-            }
+            delete root.leavingCards[appId]
+            root.dismissalGlow = 0
+            if (root.recentIndex(appId) < 0 && root.appSurfaces[appId])
+                root.addRecentCard(appId, "", true)
             appNotice.message = message
             appNotice.visible = true
             noticeTimer.restart()
@@ -807,6 +806,7 @@ ApplicationWindow {
         soundsReady = true
         if (outside) {
             rotationAngle = phoc.angle
+            phoc.setAnimations(!reduceMotion)
             for (const toplevel of phoc.windows())
                 attachOutside(toplevel)
         }
@@ -980,7 +980,7 @@ ApplicationWindow {
                 + " view=" + (drawerSheet.open ? "drawer" : "home")
                 + " catalogCount=" + installedApps.length)
         }
-        if (sessionLocked || loadingView.active || transitionBusy || pendingTerminationAppId || quickMenu.progress > 0)
+        if (sessionLocked || loadingView.active || transitionBusy || quickMenu.progress > 0)
             return
         if (installedApps.indexOf(app.appId) < 0) {
             showAppNotice(app.title)
@@ -1008,13 +1008,16 @@ ApplicationWindow {
             }
             loadingView.start(app, drawerChevron)
             loadingView.appId = target
+            appLaunchRequested(target)
             return
         }
         if (appSurfaces[app.appId] && recentIndex(app.appId) >= 0) {
             startRecentEntry(app.appId, app.imageItem)
             return
         }
+        // The app starts while its icon still moves into place.
         loadingView.start(app, drawerChevron)
+        appLaunchRequested(app.appId)
     }
 
     function cancelAppLaunch() {
@@ -1025,8 +1028,11 @@ ApplicationWindow {
             applicationVisible = false
         }
         const appId = loadingView.appId
+        const early = earlyWindow
         loadingView.reset()
         appLaunchCancelled(appId)
+        if (early && recentIndex(appId) < 0)
+            addRecentCard(appId, "", true)
         restoreLaunchSource()
     }
 
@@ -1079,6 +1085,11 @@ ApplicationWindow {
             item.visible = false
             return false
         }
+        // The window can be there before the loading screen covers everything. It waits for that moment.
+        if (loadingView.opening && loadingView.appId === item.appId) {
+            earlyWindow = item
+            return true
+        }
         if (item.androidWindow && !androidRevealBypass && appController && appController.androidForegroundKnown
                 && item.appId && appController.androidForeground !== item.appId) {
             if (androidRevealItem !== item)
@@ -1121,7 +1132,7 @@ ApplicationWindow {
     }
 
     function popApplication(appId, launchOnReady) {
-        if (sessionLocked || loadingView.active || transitionBusy || pendingTerminationAppId
+        if (sessionLocked || loadingView.active || transitionBusy
             || quickMenu.progress > 0 || promptModal || !appId)
             return false
         const artwork = appArtwork[appId]
@@ -1135,7 +1146,8 @@ ApplicationWindow {
             + (icon ? " from its icon" : " from the centre"))
         if (icon) loadingView.start(icon, drawerChevron)
         else loadingView.startPop(appId, artwork ? artwork[0] : appId, artwork ? artwork[1] : "")
-        if (!launchOnReady) popGuard.restart()
+        if (launchOnReady) appLaunchRequested(appId)
+        else popGuard.restart()
         return true
     }
 
@@ -1342,7 +1354,7 @@ ApplicationWindow {
         for (let index = recentApps.count - 1; index >= 0; --index) {
             const id = recentApps.get(index).appId
             if (appController.isAndroidApp(id) && running.indexOf(id) < 0
-                    && id !== pendingTerminationAppId && id !== exitingAppId)
+                    && !leavingCards[id] && id !== exitingAppId)
                 recentApps.remove(index)
         }
         if (!androidItem)
@@ -1375,7 +1387,7 @@ ApplicationWindow {
         const item = appSurfaces[appId]
         if (item && androidRevealItem === item && androidRevealItem.appId === appId) clearAndroidReveal()
         removeRecentCard(appId)
-        if (!item || appId === pendingTerminationAppId)
+        if (!item)
             return
         const others = appController ? appController.runningAndroidApps().filter(id => id !== appId) : []
         if (others.length > 0) {
@@ -1407,6 +1419,17 @@ ApplicationWindow {
         const index = recentIndex(appId)
         if (index >= 0)
             recentApps.remove(index)
+    }
+
+    function addRecentCard(appId, title, revealed) {
+        const artwork = appArtwork[appId]
+        recentApps.insert(0, {
+            "appId": appId,
+            "title": artwork ? artwork[0] : (title || appId),
+            "iconSource": artwork ? artwork[1] : "",
+            "previewUrl": "",
+            "revealed": revealed
+        })
     }
 
     function revealRecentCard(appId) {
@@ -1525,7 +1548,7 @@ ApplicationWindow {
     }
 
     function startRecentEntry(appId, sourceItem) {
-        if (transitionBusy || pendingTerminationAppId)
+        if (transitionBusy)
             return
         if (appController && appController.isAndroidApp(appId)) {
             if (androidSwitchPending !== appId) {
@@ -1581,47 +1604,29 @@ ApplicationWindow {
         transitionBusy = false
     }
 
+    // The card is already on its way out. The app ends in the background, and nothing waits for it.
     function killBackgroundApp(appId) {
-        if (appController && appController.isAndroidApp(appId)) {
-            if (transitionBusy || pendingTerminationAppId || recentIndex(appId) < 0
-                || !appController.killApp(appId))
-                return false
-            const item = appSurfaces[appId]
-            if (item) {
-                item.visible = false
-                if (foregroundSurface === item) { foregroundSurface = null; applicationVisible = false }
-                delete appSurfaces[appId]
-                item.appId = ""
-                item.firstPresentationPending = true
-            }
-            removeRecentCard(appId)
-            dismissalGlow = 0
-            console.info("Ocean requested termination of background app " + appId)
-            console.info("Ocean background app fully terminated: " + appId)
-            return true
-        }
-        if (transitionBusy || pendingTerminationAppId || recentIndex(appId) < 0
-            || !appSurfaces[appId] || !appController)
+        const android = appController && appController.isAndroidApp(appId)
+        if (transitionBusy || !appController || recentIndex(appId) < 0 || leavingCards[appId]
+            || (!android && !appSurfaces[appId]) || !appController.killApp(appId))
             return false
-        pendingTerminationAppId = appId
-        terminationProcessExited = false
-        terminationSurfaceGone = !appSurfaces[appId]
+        leavingCards[appId] = true
         dismissalGlow = 1
-        if (!appController.killApp(appId)) {
-            pendingTerminationAppId = ""
-            dismissalGlow = 0
-            return false
-        }
         console.info("Ocean requested termination of background app " + appId)
+        const item = android ? appSurfaces[appId] : null
+        if (item) {
+            item.visible = false
+            if (foregroundSurface === item) { foregroundSurface = null; applicationVisible = false }
+            delete appSurfaces[appId]
+            item.appId = ""
+            item.firstPresentationPending = true
+        }
         return true
     }
 
-    function completeTermination() {
-        if (!pendingTerminationAppId || !terminationProcessExited || !terminationSurfaceGone)
-            return
-        console.info("Ocean background app fully terminated: " + pendingTerminationAppId)
-        removeRecentCard(pendingTerminationAppId)
-        pendingTerminationAppId = ""
+    function finishDismissal(appId) {
+        delete leavingCards[appId]
+        removeRecentCard(appId)
         dismissalGlow = 0
     }
 
@@ -1646,6 +1651,8 @@ ApplicationWindow {
 
     function detachApplication(item) {
         console.info("Ocean removed a Wayland application surface")
+        if (earlyWindow === item)
+            earlyWindow = null
         if (androidRevealItem === item)
             clearAndroidReveal()
         if (androidItem === item)
@@ -1672,14 +1679,10 @@ ApplicationWindow {
         } else if (item.appId && !successor) {
             if (appSurfaces[item.appId] === item)
                 delete appSurfaces[item.appId]
-            if (pendingTerminationAppId !== item.appId)
+            if (!leavingCards[item.appId])
                 removeRecentCard(item.appId)
             if (appController)
                 appController.removeSnapshot(item.appId)
-            if (pendingTerminationAppId === item.appId) {
-                terminationSurfaceGone = true
-                completeTermination()
-            }
         }
         if (foregroundSurface === item) {
             foregroundSurface = null
@@ -1907,14 +1910,11 @@ ApplicationWindow {
             fontFamily: root.font.family
             reduceMotion: root.reduceMotion
             interactionEnabled: !root.sessionLocked && !root.transitionBusy
-                && root.pendingTerminationAppId === ""
-            z: root.dismissalGlow > 0 || root.pendingTerminationAppId ? 30 : 10
+            z: root.dismissalGlow > 0 ? 30 : 10
 
             onActivated: (appId, cardItem) => root.startRecentEntry(appId, cardItem)
-            onEdgeProximity: strength => {
-                if (!root.pendingTerminationAppId)
-                    root.dismissalGlow = strength
-            }
+            onEdgeProximity: strength => root.dismissalGlow = strength
+            onDismissed: appId => root.finishDismissal(appId)
             onTerminationRequested: (appId, cardItem) => {
                 if (!root.killBackgroundApp(appId))
                     cardItem.cancelDismissal()
@@ -2426,13 +2426,14 @@ ApplicationWindow {
             renderScale: root.contentScale
             fontFamily: root.font.family
             reduceMotion: root.reduceMotion
+            onActiveChanged: if (!active) root.earlyWindow = null
             onReady: appId => {
-                if (crossfade && root.appController) {
-                    if (root.foregroundSurface) root.backgroundApplication(root.foregroundSurface, false)
-                    root.appController.launchExternalApp(appId)
-                }
+                const early = root.earlyWindow
+                root.earlyWindow = null
+                if (crossfade && root.foregroundSurface)
+                    root.backgroundApplication(root.foregroundSurface, false)
+                if (early) root.presentApplication(early)
                 else if (!launchOnReady) root.presentPoppedApplication(appId)
-                else root.appLaunchRequested(appId)
             }
             onCancelled: root.cancelAppLaunch()
         }
@@ -2455,7 +2456,7 @@ ApplicationWindow {
             anchors.bottom: parent.bottom
             width: 160
             z: 90
-            opacity: root.pendingTerminationAppId ? 1 : root.dismissalGlow
+            opacity: root.dismissalGlow
             visible: opacity > 0
             gradient: Gradient {
                 orientation: Gradient.Horizontal

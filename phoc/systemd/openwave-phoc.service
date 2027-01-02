@@ -16,7 +16,9 @@ NoNewPrivileges=yes
 Environment=HOME=/Data/Users/ocean
 Environment=XDG_RUNTIME_DIR=/run/user/1000
 Environment=DBUS_SESSION_BUS_ADDRESS=unix:path=/run/user/1000/bus
-Environment=GSETTINGS_BACKEND=memory
+# OceanShell writes whether phoc may animate something to a file in this folder.
+Environment=GSETTINGS_BACKEND=keyfile
+Environment=XDG_CONFIG_HOME=/run/user/1000/phoc
 Environment=GSETTINGS_SCHEMA_DIR=/System/Applications/com.openwave.shell/share/phoc/schemas
 Environment=WLR_BACKENDS=drm,libinput
 # phoc would remember a turned screen for the phone's next start.

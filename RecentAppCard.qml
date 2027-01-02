@@ -18,7 +18,7 @@ Item {
     property bool armed: false
     property bool terminating: false
     property bool moved: false
-    readonly property int holdDuration: 650
+    readonly property int holdDuration: 450
     property var cover: ({})
     property color coverAccent: "#4c565c"
     property real pressX: 0
@@ -28,6 +28,7 @@ Item {
     signal activated(string appId, var cardItem)
     signal edgeProximity(real strength)
     signal terminationRequested(string appId, var cardItem)
+    signal dismissed(string appId)
 
     objectName: "recentCard_" + appId
     width: 265
@@ -72,7 +73,10 @@ Item {
             dragProgress = 1
             edgeProximity(1)
             dismissalTargetX = -startX - width - 48
-            dismissAnimation.start()
+            // The app begins to end while its card still flies out.
+            card.terminationRequested(card.appId, card)
+            if (terminating)
+                dismissAnimation.start()
         }
     }
 
@@ -102,13 +106,16 @@ Item {
 
     WRMove { id: returnAnimation; target: visual; property: "x"; to: 0; reduceMotion: card.reduceMotion }
 
-    SequentialAnimation {
+    WRMove {
         id: dismissAnimation
-        PauseAnimation { duration: card.reduceMotion ? 0 : 120 }
-        WRMove { target: visual; property: "x"; to: card.dismissalTargetX; slow: true; reduceMotion: card.reduceMotion }
+        target: visual
+        property: "x"
+        to: card.dismissalTargetX
+        leaving: true
+        reduceMotion: card.reduceMotion
         onFinished: {
             if (card.terminating)
-                card.terminationRequested(card.appId, card)
+                card.dismissed(card.appId)
         }
     }
 

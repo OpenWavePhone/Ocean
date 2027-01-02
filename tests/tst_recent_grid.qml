@@ -19,6 +19,7 @@ Item {
     }
     SignalSpy { id: activation; target: grid; signalName: "activated" }
     SignalSpy { id: termination; target: grid; signalName: "terminationRequested" }
+    SignalSpy { id: dismissal; target: grid; signalName: "dismissed" }
     TestCase {
         name: "RecentAppGrid"
         when: windowShown
@@ -33,7 +34,7 @@ Item {
         function card(index) { return findChild(grid, "recentCard_app" + index) }
         function init() {
             grid.width = 704; grid.height = 700; grid.interactionEnabled = true
-            grid.contentY = 0; activation.clear(); termination.clear()
+            grid.contentY = 0; activation.clear(); termination.clear(); dismissal.clear()
             populate(3)
         }
         function cleanup() { grid.cancelFlick(); apps.clear() }
@@ -220,14 +221,35 @@ Item {
         }
         function test_hold_dismissal_and_failed_termination_recovery() {
             const target = card(0)
+            target.reduceMotion = false
             mousePress(target, 100, 100); wait(target.holdDuration + 100)
             verify(target.armed)
             mouseMove(target, -150, 100, 20)
-            tryCompare(termination, "count", 1)
+            compare(termination.count, 1) // while the card is still there
+            compare(dismissal.count, 0)
             compare(termination.signalArguments[0][0], "app0")
             controller.terminationFailed("app0", "Try again")
             compare(target.terminating, false)
             mouseRelease(target, -150, 100)
+            compare(activation.count, 0)
+            wait(600)
+            compare(dismissal.count, 0) // the card came back
+        }
+        function test_dismissed_once_the_card_is_gone_data() {
+            return [{tag: "flies out", reduced: false}, {tag: "reduced motion", reduced: true}]
+        }
+        function test_dismissed_once_the_card_is_gone(data) {
+            const target = card(1)
+            target.reduceMotion = data.reduced
+            const visual = findChild(target, "recentCardVisual")
+            mousePress(target, 100, 100); wait(target.holdDuration + 100)
+            mouseMove(target, -150, 100, 20)
+            mouseRelease(target, -150, 100)
+            compare(termination.count, 1)
+            tryCompare(dismissal, "count", 1)
+            compare(dismissal.signalArguments[0][0], "app1")
+            verify(visual.x < -visual.width)
+            compare(termination.count, 1)
             compare(activation.count, 0)
         }
         function test_reduced_motion_hold_does_not_pulse() {

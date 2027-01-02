@@ -11,12 +11,15 @@
 
 #include <QDateTime>
 #include <QDebug>
+#include <QDir>
 #include <QFile>
 #include <QGuiApplication>
 #include <QHash>
 #include <QJSEngine>
 #include <QQuickWindow>
+#include <QSaveFile>
 #include <QScreen>
+#include <QStandardPaths>
 #include <QTimer>
 #include <QTransform>
 #include <QtWaylandClient/private/qwaylandshellintegration_p.h>
@@ -890,6 +893,18 @@ qreal PhocLink::windowScale() const
 int PhocLink::angle() const
 {
     return d->turner.angle();
+}
+
+void PhocLink::setAnimations(bool wanted)
+{
+    // phoc looks at GSettings for this, which are in a file of its own. See openwave-phoc.service.
+    const QString folder = QStandardPaths::writableLocation(QStandardPaths::RuntimeLocation) + QStringLiteral("/phoc/glib-2.0/settings");
+    QDir().mkpath(folder);
+    QSaveFile file(folder + QStringLiteral("/keyfile"));
+    const bool written = file.open(QIODevice::WriteOnly)
+        && file.write(QByteArrayLiteral("[org/gnome/desktop/interface]\nenable-animations=") + (wanted ? "true\n" : "false\n")) > 0 && file.commit();
+    if (!written)
+        qWarning().noquote() << "Ocean can't tell phoc about animations:" << file.errorString();
 }
 
 void PhocLink::turn(int angle)

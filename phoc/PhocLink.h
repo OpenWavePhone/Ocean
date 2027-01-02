@@ -86,6 +86,9 @@ public:
     // Turns the screen. angleChanged() tells when it has happened, and the shell's window gets its new size around then.
     Q_INVOKABLE void turn(int angle);
 
+    // Whether phoc may animate what it does itself, such as turning the screen.
+    Q_INVOKABLE void setAnimations(bool wanted);
+
     // Call `done` with a QImage, which is null when there is no picture.
     Q_INVOKABLE void takePicture(PhocToplevel *window, int maxWidth, int maxHeight, const QJSValue &done);
     Q_INVOKABLE void takeScreenshot(const QJSValue &done);

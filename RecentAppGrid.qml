@@ -26,6 +26,7 @@ Item {
     signal activated(string appId, var cardItem)
     signal edgeProximity(real strength)
     signal terminationRequested(string appId, var cardItem)
+    signal dismissed(string appId)
 
     function cardRect(index, target) {
         const cell = view.itemAtIndex(index)
@@ -89,6 +90,7 @@ Item {
                     onActivated: (appId, cardItem) => grid.activated(appId, cardItem)
                     onEdgeProximity: strength => grid.edgeProximity(strength)
                     onTerminationRequested: (appId, cardItem) => grid.terminationRequested(appId, cardItem)
+                    onDismissed: appId => grid.dismissed(appId)
                     Connections {
                         target: grid.appController
                         function onTerminationFailed(appId, message) {
