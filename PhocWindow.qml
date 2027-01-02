@@ -76,7 +76,9 @@ Item {
         id: still
         y: root.topInset
         width: parent.width
-        height: parent.height - y
+        // While the keyboard is open, the window ends above it.
+        readonly property real fitting: empty ? 0 : width * imageSize.height / imageSize.width
+        height: empty || fitting > (parent.height - y) * 0.85 ? parent.height - y : fitting
     }
 
     Connections {

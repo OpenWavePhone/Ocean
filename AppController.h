@@ -26,6 +26,8 @@ public:
     QStringList installedApps() const { return m_installedApps; }
     QVariantMap appArtwork() const { return m_appArtwork; }
     Q_INVOKABLE void setSessionReady(bool ready);
+    // appd lets all other applications sleep.
+    Q_INVOKABLE void setAppsOnScreen(const QStringList &appIds);
     void setGraphicsReady(bool ready);
     ApplicationsClient &applications() { return m_client; }
     QString sessionState() const { return m_sessionState; }
@@ -92,6 +94,8 @@ signals:
     void backHomeRequested();
 private:
     void registerShell();
+    void tellAppsOnScreen();
+    QStringList m_appsOnScreen;
     void announceSessionReady();
     void setStartupState(const QString &state);
     bool m_graphicsReady = false;

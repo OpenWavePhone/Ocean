@@ -1,5 +1,6 @@
 #include "PhocLink.h"
 
+#include "Clipboard.h"
 #include "qwayland-input-method-unstable-v2.h"
 #include "qwayland-phosh-private.h"
 #include "qwayland-security-context-v1.h"
@@ -704,6 +705,9 @@ struct PhocLink::Private final : public QtWayland::zwlr_foreign_toplevel_manager
             self->inputMethods.init(registry, int(name), 1);
         else if (is(QtWayland::zwp_virtual_keyboard_manager_v1::interface()))
             self->virtualKeyboards.init(registry, int(name), 1);
+        else if (is(QtWayland::ext_data_control_manager_v1::interface()))
+            self->copies = static_cast<::ext_data_control_manager_v1 *>(
+                wl_registry_bind(registry, name, QtWayland::ext_data_control_manager_v1::interface(), 1));
         else if (is(QtWayland::zwlr_output_manager_v1::interface()))
             self->turner.init(registry, int(name), 1);
         else if (is(QtWayland::zwlr_foreign_toplevel_manager_v1::interface()) && version >= 3)
@@ -747,6 +751,8 @@ struct PhocLink::Private final : public QtWayland::zwlr_foreign_toplevel_manager
     std::unique_ptr<SideButtons> buttons;
     std::unique_ptr<TextField> field;
     std::unique_ptr<SpecialKeys> keys;
+    struct ::ext_data_control_manager_v1 *copies = nullptr;
+    std::unique_ptr<Clipboard> clipboard;
     int applicationSocketAlive = -1;
     bool up = false;
 };
@@ -784,6 +790,7 @@ QString PhocLink::start()
     need(d->inputMethods.isInitialized(), "zwp_input_method_manager_v2");
     need(d->virtualKeyboards.isInitialized(), "zwp_virtual_keyboard_manager_v1");
     need(d->turner.isInitialized(), "zwlr_output_manager_v1");
+    need(d->copies, "ext_data_control_manager_v1");
     if (!missing.isEmpty())
         return QStringLiteral("the Wayland session doesn't offer ") + missing.join(QStringLiteral(", "));
 
@@ -803,9 +810,16 @@ QString PhocLink::start()
     d->fieldLeft.setInterval(50);
     connect(&d->fieldLeft, &QTimer::timeout, this, [this] { emit textFieldChanged(false, false, false, false); });
     d->keys = std::make_unique<SpecialKeys>(d->virtualKeyboards.create_virtual_keyboard(d->seat));
+    d->clipboard = std::make_unique<Clipboard>(wayland->display(), d->copies, d->seat);
     // The shell starts with the screen as it is, so wait for phoc to describe it.
     wl_display_roundtrip(wayland->display());
     return {};
+}
+
+void PhocLink::keepClipboard()
+{
+    if (d->clipboard)
+        d->clipboard->keep();
 }
 
 QObjectList PhocLink::windows() const

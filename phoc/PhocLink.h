@@ -97,6 +97,8 @@ public:
     Q_INVOKABLE void commitText(const QString &text);
     Q_INVOKABLE void preeditText(const QString &text);
     Q_INVOKABLE void deleteText(int before, int after);
+    // Takes over what an application has copied, before the application sleeps.
+    Q_INVOKABLE void keepClipboard();
     // A key that has no text, such as Qt::Key_Backspace or Qt::Key_Back.
     Q_INVOKABLE void pressKey(int key);
 

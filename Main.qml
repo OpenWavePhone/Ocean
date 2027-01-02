@@ -200,7 +200,10 @@ ApplicationWindow {
 
     property var appController: null
     property string waylandSocket: "wayland-0"
-    onAppControllerChanged: if (appController) appController.setDockSlots(appGrid.dockSlots)
+    onAppControllerChanged: if (appController) {
+        appController.setDockSlots(appGrid.dockSlots)
+        appController.setAppsOnScreen(appsOnScreen)
+    }
     property var lockController: null
     property var callController: null
     property var powerController: null
@@ -209,6 +212,14 @@ ApplicationWindow {
     readonly property string frontAppId: applicationVisible && foregroundSurface
         ? foregroundSurface.appId || foregroundSurface.launchedAppId || "" : ""
     onFrontAppIdChanged: if (frontAppId !== "") delete closedPanels[frontAppId]
+    // What the user sees or is about to see. All other applications sleep after a moment.
+    readonly property var appsOnScreen: sessionLocked || screenOff ? []
+        : [frontAppId, loadingView.active ? loadingView.appId : "", recentTransition.active ? recentTransition.appId : ""]
+            .concat(layerShell.panels.map(panel => panel.owner))
+    onAppsOnScreenChanged: {
+        if (outside) phoc.keepClipboard()
+        if (appController) appController.setAppsOnScreen(appsOnScreen)
+    }
     property var phoneKeys: null
     property var screenshots: null
     property var playbackVolume: null
@@ -476,8 +487,18 @@ ApplicationWindow {
     property int reservedTop: 0
     readonly property int reservedBottom: phocTypes && liveWindow && dropletInput && dropletInput.remote && dropletLayer.wanted
         ? Math.round(dropletLayer.keyboardHeight * contentScale) : 0
-    onReservedTopChanged: if (outside) phoc.reserve(reservedTop, reservedBottom)
-    onReservedBottomChanged: if (outside) phoc.reserve(reservedTop, reservedBottom)
+    onReservedTopChanged: reserveRoom()
+    onReservedBottomChanged: reserveRoom()
+    function reserveRoom() {
+        if (outside && !roomHold.running)
+            phoc.reserve(reservedTop, reservedBottom)
+    }
+    // The window keeps its size until its picture has been taken, even though the keyboard is going already.
+    Timer {
+        id: roomHold
+        interval: 300
+        onRunningChanged: root.reserveRoom()
+    }
 
     readonly property bool backdropWanted: outside && liveWindow !== null && (quickMenu.progress > 0
         || edgeNavigation.progress > 0 || promptModal || portalFileChooser.phase !== "hidden" || callLayer.covering)
@@ -1440,6 +1461,8 @@ ApplicationWindow {
     }
 
     function backgroundApplication(item, slideOut) {
+        if (item.outside)
+            roomHold.restart()
         if (foregroundSurface === item)
             foregroundSurface = null
         applicationVisible = false
@@ -1474,6 +1497,7 @@ ApplicationWindow {
         const captureGeneration = ++item.captureGeneration
         const path = appController ? appController.snapshotPath(appId) : ""
         const completeCapture = result => {
+            roomHold.stop()
             if (appSurfaces[appId] !== item || item.captureGeneration !== captureGeneration)
                 return
             if (!appController || appController.snapshotPath(appId) !== path)
@@ -1716,6 +1740,8 @@ ApplicationWindow {
     WaylandCompositor {
         id: compositor
         socketName: root.waylandSocket
+        // Somebody who sleeps or has ended can't give away any more what was copied.
+        retainedSelection: true
         onCreatedChanged: if (root.appController) root.appController.setSessionReady(created)
         Component.onCompleted: if (root.appController) root.appController.setSessionReady(created)
         WaylandOutput {

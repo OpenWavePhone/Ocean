@@ -91,7 +91,10 @@ Item {
             anchors.fill: parent
             source: root.previewUrl
             sourceSize: Qt.size(768, 1366)
-            fillMode: Image.PreserveAspectCrop
+            // The keyboard was open when this picture was taken. It ends where the keyboard began.
+            readonly property bool aboveKeyboard: implicitHeight * width < implicitWidth * height * 0.85
+            fillMode: aboveKeyboard ? Image.PreserveAspectFit : Image.PreserveAspectCrop
+            verticalAlignment: aboveKeyboard ? Image.AlignTop : Image.AlignVCenter
             smooth: true
             visible: status === Image.Ready
         }

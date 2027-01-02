@@ -132,6 +132,25 @@ void AppController::setSessionReady(bool ready)
     announceSessionReady();
 }
 
+void AppController::setAppsOnScreen(const QStringList &appIds)
+{
+    QStringList apps = appIds;
+    apps.removeAll(QString());
+    apps.removeDuplicates();
+    apps.sort();
+    if (apps == m_appsOnScreen) return;
+    m_appsOnScreen = apps;
+    tellAppsOnScreen();
+}
+
+void AppController::tellAppsOnScreen()
+{
+    if (!m_registered) return;
+    m_client.call("SetApplicationsOnScreen", {m_appsOnScreen}, [](const QVariantList &, const QString &error) {
+        if (!error.isEmpty()) qWarning().noquote() << "Ocean cannot tell appd what is on the screen:" << error;
+    });
+}
+
 void AppController::setGraphicsReady(bool ready)
 {
     if (m_graphicsReady == ready) return;
@@ -190,6 +209,7 @@ void AppController::registerShell()
             QTimer::singleShot(1000, this, &AppController::registerShell); return; }
         m_registered = true;
         announceSessionReady();
+        tellAppsOnScreen();
         m_client.getRunningApplications([this](const QVariantList &values, const QString &failure) {
             if (!failure.isEmpty()) return;
             m_processIds.clear(); m_pidApps.clear();
