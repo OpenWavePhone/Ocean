@@ -7,7 +7,7 @@ set(CMAKE_CXX_STANDARD_REQUIRED ON)
 include(GNUInstallDirs)
 
 find_package(Qt6 6.10 REQUIRED COMPONENTS Quick QuickControls2 Svg WaylandCompositor Network DBus GuiPrivate)
-find_package(OpenWaveSDK REQUIRED COMPONENTS Controls Fonts Theme Applications Wallpaper Time Prompts SystemControls ApplicationData Identity Half)
+find_package(OpenWaveSDK REQUIRED COMPONENTS Controls Fonts Theme Applications Wallpaper Time Prompts SystemControls ApplicationData Identity Half Contacts)
 qt_standard_project_setup(REQUIRES 6.10)
 if(NOT TARGET openwave-quickmenu)
     add_subdirectory("${CMAKE_CURRENT_LIST_DIR}/../../userspace/quickmenu" quickmenu)

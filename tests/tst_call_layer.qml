@@ -34,6 +34,21 @@ Item {
         function redial(target) { log.push("redial " + target); ring("calling", target) }
     }
 
+    // Keeps the questions until the test answers them
+    QtObject {
+        id: people
+        property var asked: []
+        property var waiting: []
+
+        function match(numbers, done) {
+            asked.push(numbers[0])
+            waiting.push(done)
+        }
+        function answer(index, name, photo) {
+            waiting[index]([name ? {id: "sql-5", name: name, photo: photo || ""} : {}], "")
+        }
+    }
+
     Rectangle {
         anchors.fill: parent
         color: "#24405a"
@@ -43,6 +58,7 @@ Item {
         id: layer
         anchors.fill: parent
         controller: controller
+        contacts: people
         reduceMotion: true
     }
 
@@ -67,6 +83,8 @@ Item {
             controller.log = []
             controller.seconds = 0
             arrivals.clear()
+            people.asked = []
+            people.waiting = []
         }
 
         function tap(name) {
@@ -95,6 +113,76 @@ Item {
             const card = findChild(layer, "callCard")
             compare(card.height, 284)
             compare(card.y + card.height, 683)
+        }
+
+        function test_contact_has_a_name_and_a_photo() {
+            incoming()
+            compare(people.asked, ["+1 555 765 4321"])
+            const name = findChild(layer, "callName"), photo = findChild(layer, "callPhoto")
+            compare(name.text, "+1 555 765 4321")
+            verify(!photo.visible)
+            people.answer(0, "Ada Lovelace", Qt.resolvedUrl("../assets/icons/Settings.png"))
+            compare(name.text, "Ada Lovelace")
+            tryCompare(photo, "visible", true)
+            // The gear in the middle is light, and what is behind it is dark.
+            const place = photo.mapToItem(layer, photo.width / 2, photo.height * 0.38)
+            tryVerify(() => grabImage(layer).red(place.x, place.y) > 120)
+            tap("callAnswer")
+            compare(name.text, "Ada Lovelace")
+            tap("callMinimise")
+            compare(findChild(layer, "callMiniName").text, "Ada Lovelace")
+            compare(people.asked.length, 1)
+        }
+
+        function test_nobody_has_the_number() {
+            incoming()
+            people.answer(0, "")
+            compare(findChild(layer, "callName").text, "+1 555 765 4321")
+            verify(!findChild(layer, "callPhoto").visible)
+        }
+
+        function test_late_answer_belongs_to_the_call_before() {
+            incoming()
+            tap("callDecline")
+            controller.ring("incoming", "222")
+            compare(people.asked, ["+1 555 765 4321", "222"])
+            people.answer(1, "Grace Hopper")
+            people.answer(0, "Ada Lovelace", Qt.resolvedUrl("../assets/icons/Settings.png"))
+            compare(findChild(layer, "callName").text, "Grace Hopper")
+            compare(layer.photo.toString(), "")
+            tap("callDecline")
+            controller.ring("incoming", "")
+            compare(findChild(layer, "callName").text, "Unknown caller")
+            compare(people.asked.length, 2)
+        }
+
+        function test_contacts_are_unavailable() {
+            incoming()
+            people.waiting[0]([], "The contacts service is unavailable")
+            compare(findChild(layer, "callName").text, "+1 555 765 4321")
+            layer.contacts = null
+            controller.ring("")
+            controller.ring("incoming", "222")
+            compare(findChild(layer, "callName").text, "222")
+            layer.contacts = people
+        }
+
+        function test_name_is_only_text() {
+            incoming()
+            people.answer(0, "<b>Ada</b> <img src='x'>")
+            const name = findChild(layer, "callName")
+            compare(name.textFormat, Text.PlainText)
+            compare(name.text, "<b>Ada</b> <img src='x'>")
+        }
+
+        function test_log_has_the_name_and_calls_the_number() {
+            layer.locked = true
+            incoming()
+            people.answer(0, "Ada Lovelace")
+            controller.ring("")
+            compare(layer.logText, "Missed call · Ada Lovelace")
+            tap("callLog")
+            compare(controller.log, ["redial +1 555 765 4321"])
         }
 
         function test_answer_then_end_shows_call_ended() {

@@ -8,6 +8,8 @@ FocusScope {
     id: root
 
     property var controller: null
+    // The phone's contacts, which know whose number it is
+    property var contacts: null
     property bool locked: false
     property bool screenOff: false
     property Item backdrop: null
@@ -18,6 +20,10 @@ FocusScope {
 
     property string phase: ""
     property string number: ""
+    // Empty as long as nobody is known to have the number
+    property string name: ""
+    property url photo
+    property int question: 0
     property bool minimised: false
     property bool leaving: false
     property bool pad: false
@@ -34,7 +40,7 @@ FocusScope {
     readonly property bool dialling: phase === "incoming" || phase === "calling"
     readonly property bool sideways: width > height
     readonly property real unit: Math.min(Math.min(width, height) / 390, Math.max(width, height) / 694)
-    readonly property string who: number.length > 0 ? number : qsTr("Unknown caller")
+    readonly property string who: name || number || qsTr("Unknown caller")
     readonly property string clock: pad2(Math.floor(seconds / 60)) + ":" + pad2(seconds % 60)
 
     signal arrived()
@@ -69,7 +75,10 @@ FocusScope {
                 seconds = 0
                 logText = ""
             }
-            number = controller.number
+            if (fresh || number !== controller.number) {
+                number = controller.number
+                recognise()
+            }
             phase = next
             if (next === "active")
                 seconds = controller.seconds
@@ -83,6 +92,21 @@ FocusScope {
         } else if (present && phase !== "ended" && !leaving) {
             drop()
         }
+    }
+
+    // The call doesn't wait for the answer.
+    function recognise() {
+        const asked = ++question
+        name = ""
+        photo = ""
+        if (!contacts || !number)
+            return
+        contacts.match([number], (found, error) => {
+            if (asked !== question || error || !found[0] || !found[0].name)
+                return
+            name = found[0].name
+            photo = found[0].photo
+        })
     }
 
     function drop() {
@@ -208,6 +232,8 @@ FocusScope {
 
     component Caption: Text {
         color: "white"
+        // Names are only text, whatever is in them.
+        textFormat: Text.PlainText
         font.family: root.fontFamily
         horizontalAlignment: Text.AlignHCenter
         verticalAlignment: Text.AlignVCenter
@@ -290,6 +316,40 @@ FocusScope {
             stroke: "transparent"
             fill: "#d2d2d2"
             path: root.personPath
+            visible: !face.visible
+        }
+
+        Rectangle {
+            id: outline
+            anchors.fill: parent
+            radius: portrait.radius
+            visible: false
+            layer.enabled: true
+        }
+
+        Image {
+            id: face
+            objectName: "callPhoto"
+            anchors.fill: parent
+            source: root.photo
+            // One size for both places, so that the photo is only loaded once
+            sourceSize: Qt.size(Math.ceil(127 * root.unit), Math.ceil(127 * root.unit))
+            fillMode: Image.PreserveAspectCrop
+            asynchronous: true
+            visible: status === Image.Ready
+            layer.enabled: GraphicsInfo.api !== GraphicsInfo.Software && visible
+            layer.smooth: true
+            layer.textureSize: sourceSize
+            layer.effect: MultiEffect { maskEnabled: true; maskSource: outline }
+        }
+
+        Rectangle {
+            anchors.fill: parent
+            radius: portrait.radius
+            color: "transparent"
+            border.width: portrait.border.width
+            border.color: portrait.border.color
+            visible: face.visible
         }
     }
 
@@ -485,8 +545,8 @@ FocusScope {
                     horizontalAlignment: root.sideways ? Text.AlignLeft : Text.AlignHCenter
                     text: root.who
                     font.pixelSize: root.sideways && root.pad ? 22 : 26
-                    // A long number gets a little smaller rather than losing its last digits.
-                    fontSizeMode: root.sideways ? Text.HorizontalFit : Text.FixedSize
+                    // A long number or name gets a little smaller rather than losing its end.
+                    fontSizeMode: Text.HorizontalFit
                     minimumPixelSize: 16
                 }
 
@@ -960,13 +1020,14 @@ FocusScope {
             }
 
             Caption {
+                objectName: "callMiniName"
                 x: root.sideways ? 86 : 147
                 y: root.sideways ? 18 : 22
                 width: mini.textWidth
                 horizontalAlignment: root.sideways ? Text.AlignLeft : Text.AlignHCenter
                 text: root.who
                 font.pixelSize: 19
-                fontSizeMode: root.sideways ? Text.HorizontalFit : Text.FixedSize
+                fontSizeMode: Text.HorizontalFit
                 minimumPixelSize: 12
             }
 

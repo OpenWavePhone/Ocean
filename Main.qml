@@ -5,6 +5,7 @@ import OpenWave.Shell 1.0
 import QtWayland.Compositor
 import QtWayland.Compositor.XdgShell
 import OpenWave.QuickMenu as Applets
+import OpenWave.Contacts 1.0
 import OpenWave.Controls 1.0
 import OpenWave.Theme 1.0
 
@@ -2972,6 +2973,7 @@ ApplicationWindow {
             anchors.fill: parent
             z: root.sessionLocked ? 305 : 59
             controller: root.callController
+            contacts: Contacts {}
             locked: root.sessionLocked
             screenOff: root.screenOff
             backdrop: root.backdropItem
