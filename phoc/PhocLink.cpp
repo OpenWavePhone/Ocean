@@ -321,7 +321,7 @@ private:
 class TextField final : public QtWayland::zwp_input_method_v2
 {
 public:
-    using Changed = std::function<void(bool, bool, bool)>;
+    using Changed = std::function<void(bool, bool, bool, bool)>;
 
     TextField(struct ::zwp_input_method_v2 *object, Changed changed)
         : QtWayland::zwp_input_method_v2(object), m_changed(std::move(changed)) {}
@@ -383,13 +383,13 @@ private:
         const bool secret = m_purpose == Password || m_purpose == Pin || (m_hint & (HiddenText | SensitiveData));
         // Typing changes the state as well. That must not bring back a keyboard that was hidden.
         if (std::exchange(m_tapped, false) || wasActive != m_active)
-            m_changed(m_active, m_active && numeric, m_active && secret);
+            m_changed(m_active, m_active && numeric, m_active && secret, m_active && m_purpose == Phone);
     }
     void zwp_input_method_v2_unavailable() override
     {
         qWarning() << "phoc already has an on-screen keyboard; Ocean's can't write into applications";
         m_active = m_pending = false;
-        m_changed(false, false, false);
+        m_changed(false, false, false, false);
     }
 
     Changed m_changed;
@@ -790,18 +790,18 @@ QString PhocLink::start()
     d->buttons = std::make_unique<SideButtons>(d->phosh.get_keyboard_event(),
                                                [this](int key, bool pressed) { emit phoneKey(key, pressed); });
     d->field = std::make_unique<TextField>(d->inputMethods.get_input_method(d->seat),
-        [this](bool active, bool numeric, bool secret) {
+        [this](bool active, bool numeric, bool secret, bool phone) {
             if (!active) {
                 d->fieldLeft.start();
                 return;
             }
             d->fieldLeft.stop();
-            emit textFieldChanged(true, numeric, secret);
+            emit textFieldChanged(true, numeric, secret, phone);
         });
     // A field that is tapped again goes off and on, and the keyboard shouldn't flicker.
     d->fieldLeft.setSingleShot(true);
     d->fieldLeft.setInterval(50);
-    connect(&d->fieldLeft, &QTimer::timeout, this, [this] { emit textFieldChanged(false, false, false); });
+    connect(&d->fieldLeft, &QTimer::timeout, this, [this] { emit textFieldChanged(false, false, false, false); });
     d->keys = std::make_unique<SpecialKeys>(d->virtualKeyboards.create_virtual_keyboard(d->seat));
     // The shell starts with the screen as it is, so wait for phoc to describe it.
     wl_display_roundtrip(wayland->display());

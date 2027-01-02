@@ -239,6 +239,16 @@ private slots:
         QCOMPARE(dismissed.size(), 1);
 
         input->setRemoteField(true, false, false);
+        QVERIFY(!input->isNumeric());
+        // A phone number can have more than digits.
+        QSignalSpy changed(input, &DropletInput::fieldChanged);
+        input->setRemoteField(true, true, false);
+        QVERIFY(input->hints() & Qt::ImhDigitsOnly);
+        input->setRemoteField(true, true, false, true);
+        QCOMPARE(changed.size(), 2);
+        QVERIFY(input->isNumeric());
+        QVERIFY(input->hints() & Qt::ImhDialableCharactersOnly);
+        QVERIFY(!(input->hints() & Qt::ImhDigitsOnly));
         input->setRemoteField(false, false, false);
         QVERIFY(!input->isOpen());
         QCOMPARE(dismissed.size(), 1);

@@ -102,7 +102,7 @@ public:
 
 signals:
     void windowOpened(PhocToplevel *window);
-    void textFieldChanged(bool active, bool numeric, bool secret);
+    void textFieldChanged(bool active, bool numeric, bool secret, bool phone);
     // The side buttons, which reach the shell whichever application is in front.
     void phoneKey(int key, bool pressed);
     void windowScaleChanged();

@@ -69,14 +69,16 @@ Qt::InputMethodHints DropletInput::hints() const
     if (!m_remote)
         return m_hints;
     Qt::InputMethodHints hints = Qt::ImhNoAutoUppercase | Qt::ImhNoPredictiveText;
-    if (m_remoteNumeric)
+    if (m_remotePhone)
+        hints |= Qt::ImhDialableCharactersOnly;
+    else if (m_remoteNumeric)
         hints |= Qt::ImhDigitsOnly;
     if (m_remoteSecret)
         hints |= Qt::ImhHiddenText | Qt::ImhSensitiveData;
     return hints;
 }
 
-void DropletInput::setRemoteField(bool active, bool numeric, bool secret)
+void DropletInput::setRemoteField(bool active, bool numeric, bool secret, bool phone)
 {
     if (!active) {
         if (!m_remote)
@@ -88,10 +90,11 @@ void DropletInput::setRemoteField(bool active, bool numeric, bool secret)
         return;
     }
     m_release.stop();
-    const bool changed = !m_remote || m_remoteNumeric != numeric || m_remoteSecret != secret;
+    const bool changed = !m_remote || m_remoteNumeric != numeric || m_remoteSecret != secret || m_remotePhone != phone;
     m_remote = true;
     m_remoteNumeric = numeric;
     m_remoteSecret = secret;
+    m_remotePhone = phone;
     m_wanted = true;
     apply(true);
     if (changed)

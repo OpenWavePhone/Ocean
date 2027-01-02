@@ -436,9 +436,9 @@ ApplicationWindow {
             if (root.rotating) root.watchTurn()
             else root.setRotation(root.phoc.angle)
         }
-        function onTextFieldChanged(active, numeric, secret) {
+        function onTextFieldChanged(active, numeric, secret, phone) {
             if (root.dropletInput && root.phocTypes)
-                root.dropletInput.setRemoteField(active && root.liveWindow !== null && !root.promptModal, numeric, secret)
+                root.dropletInput.setRemoteField(active && root.liveWindow !== null && !root.promptModal, numeric, secret, phone)
         }
     }
 

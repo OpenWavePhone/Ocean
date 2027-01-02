@@ -42,7 +42,8 @@ public:
     Q_INVOKABLE void press(int key);
     Q_INVOKABLE void dismiss();
     Q_INVOKABLE void setKeyboardRect(const QRectF &rect);
-    Q_INVOKABLE void setRemoteField(bool active, bool numeric, bool secret);
+    // phone is a number with the characters that can be dialled, such as the plus sign
+    Q_INVOKABLE void setRemoteField(bool active, bool numeric, bool secret, bool phone = false);
 
 signals:
     void openChanged();
@@ -75,6 +76,7 @@ private:
     bool m_left = false;
     bool m_remote = false;
     bool m_remoteNumeric = false;
+    bool m_remotePhone = false;
     bool m_remoteSecret = false;
 };
 
